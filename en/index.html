@@ -701,8 +701,31 @@ function makeCTO(){
   };
 }
 
+// FTO (face-turning octahedron): same 9 triangles per face as the CTO, but turns are 120° about a face.
+// Held with a corner toward you: front faces U (top), R, F (bottom), L; back faces B (opposite F), BR (opposite L), BL (opposite R), D (opposite U).
+// A turn moves everything within one row of that face (the face, a row of 5 on each neighbour, and the tips at its 3 corners).
+function makeFTO(){
+  const NM=['U','R','F','L','B','BR','BL','D'],FN=[[1,1,1],[1,-1,1],[-1,-1,1],[-1,1,1],[1,1,-1],[1,-1,-1],[-1,1,-1],[-1,-1,-1]];
+  const COL=['#ffffff','#e0302f','#25a244','#7b3fb8','#2563d6','#9aa5b1','#ff8c1a','#ffd500'],slots=[];
+  const tri=[];for(let i=0;i<3;i++)for(let j=0;j<3-i;j++){const k=2-i-j;tri.push([[i+1,j,k],[i,j+1,k],[i,j,k+1]])}
+  for(let i=0;i<2;i++)for(let j=0;j<2-i;j++){const k=1-i-j;tri.push([[i,j+1,k+1],[i+1,j,k+1],[i+1,j+1,k]])}
+  FN.forEach((s,fi)=>tri.forEach(ws=>{const p=ws.map(w=>[s[0]*w[0]/3,s[1]*w[1]/3,s[2]*w[2]/3]);slots.push({q:mul(p.reduce(add),1/3),f:fi,p})}));
+  const idx=slotIndex(slots),cache={};
+  const perm=m=>{if(!cache[m]){const n=FN[NM.indexOf(m)];cache[m]=makePerm(slots,idx,s=>dot(s.q,n)>1/3,q=>rodr(q,nrm(n),-2*Math.PI/3))}return cache[m]};
+  const R=84,G=26,H=R*Math.SQRT1_2;
+  return{
+    solved:()=>slots.map(s=>s.f),
+    apply(st,scr){for(const tok of scr.split(/\s+/)){const m=tok.match(/^(BR|BL|U|R|F|L|B|D)('|2)?$/);if(m)st=applyPerm(st,perm(m[1]),m[2]?2:1)}return st},  // X' = X2 (a face turn is 120°)
+    // front view (corner toward you) on the left, back view (turned around, y2) on the right
+    svg(st){let b='';slots.forEach((s,i)=>{const fr=s.q[2]>0,ox=fr?2+H:2+3*H+G;
+        b+=poly(s.p.map(v=>[ox+(fr?1:-1)*(v[0]-v[1])*H,2+H-(v[0]+v[1])*H]),COL[st[i]])});
+      b+=`<text x="${2+H}" y="${2*H+20}" text-anchor="middle" font-size="11" fill="var(--muted)">Front (corner toward you)</text><text x="${2+3*H+G}" y="${2*H+20}" text-anchor="middle" font-size="11" fill="var(--muted)">Back (turned around)</text>`;
+      return svgWrap(4*H+G+4,2*H+26,b)}
+  };
+}
+
 const PUZ={};
-function getPuzzle(key){if(!PUZ[key]){const[t,n]=key.split(':');PUZ[key]=t==='nxn'?makeNxN(+n):t==='skewb'?makeSkewb():t==='pyra'?makePyra():t==='mega'?makeMega():t==='sq1'?makeSq1():t==='cto'?makeCTO():makeClock()}return PUZ[key]}
+function getPuzzle(key){if(!PUZ[key]){const[t,n]=key.split(':');PUZ[key]=t==='nxn'?makeNxN(+n):t==='skewb'?makeSkewb():t==='pyra'?makePyra():t==='mega'?makeMega():t==='sq1'?makeSq1():t==='cto'?makeCTO():t==='fto'?makeFTO():makeClock()}return PUZ[key]}
 
 /* ================= scramblers ================= */
 const SUF=['',"'",'2'];
@@ -808,6 +831,12 @@ function sq1RS(rng){let s=sqSolved();
   inv.forEach(([x,y],i)=>{if(i)out.push('/');if(x||y)out.push(`(${x},${y})`)});return out.join(' ')}
 function clockScramble(rng){const a=()=>{const v=ri(rng,12)-5;return Math.abs(v)+(v<0?'-':'+')};
   return['UR','DR','DL','UL','U','R','D','L','ALL'].map(m=>m+a()).join(' ')+' y2 '+['U','R','D','L','ALL'].map(m=>m+a()).join(' ')}
+// FTO: random moves, 30 of them. Opposite faces (U/D, R/BL, F/B, L/BR) don't share pieces, so as with NxN a face is not
+// used twice in a row of moves on the same axis.
+function ftoScramble(rng){const F=['U','D','R','BL','F','B','L','BR'],out=[];let lastAx=-1,used=new Set();
+  while(out.length<30){const i=ri(rng,8),f=F[i],ax=i>>1;if(ax===lastAx){if(used.has(f))continue}else{used=new Set();lastAx=ax}
+    used.add(f);out.push(f+(rng()<.5?'':"'"))}
+  return out.join(' ')}
 function ctoScramble(rng){const m=[nxnScramble(3,25,rng)];for(const t of'urfdlb'){const k=ri(rng,4);if(k)m.push(t+['','','2',"'"][k])}return m.join(' ')}
 function bldScramble(rng){let s=nxnScramble(3,22,rng);const a=['','Rw',"Rw'",'Rw2'][ri(rng,4)],b=['','Uw',"Uw'",'Uw2'][ri(rng,4)];return[s,a,b].filter(Boolean).join(' ')}
 
@@ -888,6 +917,7 @@ const BUILTIN=[
   {id:'sq1',name:'Square-1',puz:'sq1',wca:'state',scr:r=>sq1RS(r)||sq1Scramble(r)},
   {id:'clock',name:'Clock',puz:'clock',wca:'state',scr:clockScramble},
   {id:'cto',name:'CTO (Corner-Turning Octahedron)',puz:'cto',wca:'',scr:ctoScramble},
+  {id:'fto',name:'FTO (Face-Turning Octahedron)',puz:'fto',wca:'',scr:ftoScramble},
 ];
 const rand32=()=>Math.floor(Math.random()*4294967296);
 async function makeScr(ev,seed){const rng=mulberry32(seed>>>0);
@@ -992,6 +1022,10 @@ function rolling(ts,N){const n=ts.length,out=new Array(n).fill(null);if(n<N)retu
 const bestOf=a=>{let b=null;a.forEach(v=>{if(v!=null&&(b==null||v<b))b=v});return b};
 function basic(ts){const ok=ts.filter(t=>t!==Infinity),n=ok.length;if(!n)return{mean:null,sd:null,med:null};const mean=ok.reduce((a,b)=>a+b,0)/n;
   const sd=Math.sqrt(ok.reduce((a,b)=>a+(b-mean)**2,0)/n),s=ok.slice().sort((a,b)=>a-b),med=n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2;return{mean,sd,med}}
+// most frequent time at the shown precision (0.01s), DNF left out; ties give every tied time, fastest first.
+// c = how many times it came up (c<2: no time repeats, v is empty)
+function modeOf(ts){const m=new Map();ts.forEach(t=>{if(t==null||t===Infinity)return;const k=Math.floor(t/10);m.set(k,(m.get(k)||0)+1)});
+  let c=0;m.forEach(v=>{if(v>c)c=v});return{c,v:c<2?[]:[...m].filter(x=>x[1]===c).map(x=>x[0]*10).sort((a,b)=>a-b)}}
 // which positions in a window the average drops (same trim rule as rolling)
 function trimmedIdx(win,N){if(N<=3)return new Set();const k=Math.ceil(N*.05),o=win.map((t,i)=>[t,i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   return new Set([...o.slice(0,k),...o.slice(N-k)].map(x=>x[1]))}
@@ -1085,6 +1119,7 @@ const SHOP=[
   {puz:'sq1',title:'Square-1',links:[['square-1 speed cube','Find a Square-1']]},
   {puz:'clock',title:'Clock',links:[['rubik\'s clock competition','Find a Clock']]},
   {puz:'cto',title:'CTO (Corner-Turning Octahedron)',links:[['corner turning octahedron CTO puzzle','Find a CTO']]},
+  {puz:'fto',title:'FTO (Face-Turning Octahedron)',links:[['face turning octahedron FTO puzzle','Find an FTO']]},
   {puz:'',title:'Lube, timers and mats',links:[['speedcube lube','Find cube lube'],['speedcube timer mat','Find a competition timer and mat']]},
 ];
 function amzUrl(words){const S=window.SITE||{amazonTag:'cubelabtimer-22'},EN=document.documentElement.lang==='en';
@@ -1305,7 +1340,7 @@ function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(
   const body=$('#stBody');
   const battleHtml=battleTable();
   if(!n){body.innerHTML=`<div class="card empty">This session has no solves yet.<br>Time some solves, or import csTimer records or sample data on the Import/Backup tab.</div>`+battleHtml;return}
-  const b=basic(ts),dnf=ts.filter(t=>t===Infinity).length,ti=recInfo(),td=periodStats(DB.ev,ti.r.a,ti.r.b);
+  const b=basic(ts),dnf=ts.filter(t=>t===Infinity).length,mo=modeOf(sessionsOf(DB.ev).flatMap(x=>x.solves.map(eff))),ti=recInfo(),td=periodStats(DB.ev,ti.r.a,ti.r.b);
   const rows=[['single',1],['mo3',3],['ao5',5],['ao12',12],['ao25',25],['ao50',50],['ao100',100],['ao200',200],['ao500',500],['ao1000',1000]].filter(r=>n>=r[1]);
   const R={};rows.forEach(([l,N])=>R[l]=rolling(ts,N));
   body.innerHTML=`
@@ -1313,6 +1348,7 @@ function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(
     <div class="tile"><span>Solves</span><b>${n}</b></div><div class="tile"><span>Best</span><b>${fmt(bestOf(ts))}</b></div>
     <div class="tile"><span>Mean (excl. DNF)</span><b>${fmt(b.mean)}</b></div><div class="tile"><span>Median</span><b>${fmt(b.med)}</b></div>
     <div class="tile"><span>Spread (std. dev.)</span><b>${b.sd==null?'–':(b.sd/1000).toFixed(2)+'s'}</b></div><div class="tile"><span>DNF rate</span><b>${(dnf/n*100).toFixed(1)}%</b></div>
+    <div class="tile" title="The time that came up most often across all sessions of this event (DNF excluded; the faster one on a tie)"><span>Mode (whole event)</span><b>${mo.v.length?fmt(mo.v[0]):'–'}</b><span>${mo.c>=2?mo.c+' times'+(mo.v.length>1?' (tied with '+(mo.v.length-1)+' more)':''):'No repeated time yet'}</span></div>
   </div></div>
   <div class="card"><h2>${ti.title} <span class="muted small" style="font-weight:400">(all sessions of this event)</span></h2>${recCtl(ti)}<div class="tiles">
     <div class="tile"><span>Best</span><b>${fmt(td.best)}</b></div><div class="tile"><span>Mean (excl. DNF)</span><b>${fmt(td.mean)}</b></div>
@@ -1630,7 +1666,7 @@ function mergeBackup(o){let ns=0,nv=0,sk=0;(o.custom||[]).forEach(c=>{const d=cl
 $('#exCsv').addEventListener('click',()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';let out='event,session,no,time_ms,penalty,result,scramble,date\n';
   DB.sessions.forEach(s=>{const en=eventById(s.ev).name;s.solves.forEach((v,i)=>{out+=[q(en),q(s.name),i+1,v.t,v.p===-1?'DNF':v.p?'+2':'',q(fmtSolve(v)),q((v.s||'').replace(/\n/g,' ')),q(new Date(v.d).toISOString())].join(',')+'\n'})});offerFile('cubelab-'+dayKey(Date.now())+'.csv',out)});
 $('#exCopy').addEventListener('click',()=>{const t=$('#exText');navigator.clipboard.writeText(t.value).then(()=>toast('Copied')).catch(()=>{t.select();toast('Selected. Press Ctrl+C to copy.')})});
-const CST={'333':'333','222so':'222','444wca':'444','555wca':'555','666wca':'666','777wca':'777','pyrso':'pyra','mgmp':'mega','skbso':'skewb','sqrs':'sq1','clkwca':'clock','333oh':'333oh','333ni':'333bf'};
+const CST={'333':'333','222so':'222','444wca':'444','555wca':'555','666wca':'666','777wca':'777','pyrso':'pyra','mgmp':'mega','skbso':'skewb','sqrs':'sq1','clkwca':'clock','333oh':'333oh','333ni':'333bf','fto':'fto'};
 const CST_REV={};Object.entries(CST).forEach(([k,v])=>{if(!(v in CST_REV))CST_REV[v]=k});
 $('#exCst').addEventListener('click',()=>{const o={},meta={};let n=0;
   DB.sessions.forEach(s=>{if(!s.solves.length)return;n++;const ev=eventById(s.ev),base=ev.custom&&ev.custom.base&&BMAP[ev.custom.base]?ev.custom.base:s.ev;
