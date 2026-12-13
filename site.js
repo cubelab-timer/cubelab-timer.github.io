@@ -51,9 +51,23 @@
     }
   })();
 
+  // On the timer page, no ads on the tabs where people are timing (timer, 2-player battle, online battle)
+  const NO_AD_TABS = ['timer', 'local', 'online'];
+  function adBlockedHere(){
+    const tabs = document.getElementById('tabs'); if (!tabs) return false;
+    const on = tabs.querySelector('[aria-selected="true"]');
+    return NO_AD_TABS.includes(on ? on.dataset.tab : 'timer');
+  }
+  function watchTabs(){
+    const tabs = document.getElementById('tabs'); if (!tabs) return;
+    new MutationObserver(fillAds).observe(tabs, {subtree: true, attributes: true, attributeFilter: ['aria-selected']});
+  }
+
   function fillAds(){
+    const blocked = adBlockedHere();
     document.querySelectorAll('.adslot').forEach(el => {
-      if (!S.adsenseClient || el.dataset.filled) { el.hidden = !S.adsenseClient; return; }
+      if (!S.adsenseClient || blocked) { el.hidden = true; return; }
+      if (el.dataset.filled) { el.hidden = false; return; }
       el.dataset.filled = '1'; el.hidden = false;
       el.innerHTML = `<div class="adlabel">${T.ad}</div><ins class="adsbygoogle" style="display:block" data-ad-client="${esc(S.adsenseClient)}" data-ad-format="auto" data-full-width-responsive="true"></ins>`;
       try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
@@ -110,7 +124,7 @@
     });
   }
 
-  function init(){ footer(); langHint(); fillFields(); fillAffiliate(); fillAds(); }
+  function init(){ footer(); langHint(); fillFields(); fillAffiliate(); fillAds(); watchTabs(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   window.SITE_fillAds = fillAds;
 })();
