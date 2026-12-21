@@ -2,7 +2,7 @@
 :root{
   --bg:#eef1f5; --surface:#ffffff; --surface2:#f5f7fa; --fg:#17202a; --muted:#5b6876; --line:#d6dde5;
   --accent:#2453c2; --accent-weak:#e1e9fb; --good:#1d8a4a; --bad:#c43a3a;
-  --f-body:"IBM Plex Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
+  --f-body:"Meiryo","メイリオ","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
