@@ -113,6 +113,8 @@ body.running .dim{visibility:hidden}
 .rk1{color:var(--rk1,#1fa055);font-weight:700}.rk2{color:var(--rk2,#e0463c);font-weight:700}.rk3{color:var(--rk3,#2f6fe0);font-weight:700}
 .rkset input[type=color]{width:28px;height:24px;padding:0 2px;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
 .rkset .ghost{padding:2px 8px;font-size:12px}
+.evnote{flex-basis:100%;text-align:center;line-height:1.7}
+.evnote .ghost{padding:2px 8px;font-size:12px;margin-left:6px}
 
 /* stats */
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
@@ -278,6 +280,7 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
           <label><input type="checkbox" id="optDiag"> 展開図を表示</label>
           <label>入力 <select id="optInput"><option value="touch">スペース・タッチ</option><option value="type">手入力</option><option value="stackmat">Stackmat タイマー</option></select></label>
           <span class="rkset row" style="gap:6px" title="記録一覧で単発・ao5・ao12それぞれ速い順に1〜3番に付く色">速い記録の色 <label class="small">1位<input type="color" id="rk1" aria-label="1位の色"></label><label class="small">2位<input type="color" id="rk2" aria-label="2位の色"></label><label class="small">3位<input type="color" id="rk3" aria-label="3位の色"></label><button id="rkReset" class="ghost">元に戻す</button></span>
+          <span class="evnote small muted">この設定は「<b id="optEvName"></b>」だけに使われ、種目を変えるとその種目の設定に切り替わります。<button id="optAll" class="ghost">すべての種目をこの設定にする</button></span>
         </div>
       </div>
       <aside class="card dim">
@@ -346,8 +349,10 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
       <h2>オンライン対戦</h2>
       <div class="row" style="margin-bottom:10px"><label for="onNick">ニックネーム</label><input type="text" id="onNick" maxlength="20" style="width:10em"></div>
       <div class="sgrid">
-        <div><h3>ルームを作る</h3><div class="row"><label for="onEv">種目</label><select id="onEv"></select><button id="onCreate" class="pri">作成</button></div></div>
-        <div><h3>コードで参加</h3><div class="row"><input type="text" id="onCode" placeholder="例 cl-k7p2q9" style="width:11em" maxlength="48"><button id="onJoin">参加</button></div></div>
+        <div><h3>ルームを作る</h3><div class="row"><label for="onEv">種目</label><select id="onEv"></select></div>
+          <div class="row" style="margin-top:6px"><input type="text" id="onRoomNo" placeholder="ルーム番号（空欄で自動）" style="width:13em" maxlength="40" autocomplete="off" aria-label="ルーム番号"><button id="onCreate" class="pri">作成</button></div>
+          <div class="small muted" style="margin-top:4px">好きな番号や英数字を決められます。短い番号はほかの人と重なりやすいので、5けた以上がおすすめです。</div></div>
+        <div><h3>コードで参加</h3><div class="row"><input type="text" id="onCode" placeholder="例 12345 / cl-k7p2q9" style="width:11em" maxlength="48"><button id="onJoin">参加</button></div></div>
       </div>
       <p class="note" style="margin-top:12px">相手にもこのページのリンクを開いてもらい、同じルームコードで参加します。どちらも同じ手順で解き、ラウンドごとに速いほうが勝ち。全員が解き終わって結果（OK・+2・DNF）を選ぶと、次のラウンドに進めます。<span id="onVia"></span></p>
       <p class="muted small" id="onErr"></p>
@@ -954,7 +959,11 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const SNAP='cubelab.snapshot',RESCUE='cubelab.rescue-';
 const META0=()=>({lastExport:0,exportedCount:0,snapDay:''});
 const RK0=['#1fa055','#e0463c','#2f6fe0'];
-function freshDB(){return{v:1,ev:'333',sessions:[],cur:{},custom:[],battles:[],meta:META0(),settings:{inspect:false,hold:300,hide:false,diag:true,input:'touch',subs:{},nick:'',p1:'プレイヤー1',p2:'プレイヤー2',targets:{},rankColors:RK0.slice()}}}
+function freshDB(){return{v:1,ev:'333',sessions:[],cur:{},custom:[],battles:[],meta:META0(),settings:{inspect:false,hold:300,hide:false,diag:true,input:'touch',subs:{},nick:'',p1:'プレイヤー1',p2:'プレイヤー2',targets:{},rankColors:RK0.slice(),evOpts:{},roomNo:''}}}
+// timer options are kept per event in settings.evOpts[event id]; an event whose option was never changed uses the shared value in settings
+const EVOPT=['inspect','hold','hide','diag','input','rankColors'];
+const evOpt=(k,ev=DB.ev)=>{const o=DB.settings.evOpts&&DB.settings.evOpts[ev];return o&&typeof o==='object'&&k in o?o[k]:DB.settings[k]};
+function setEvOpt(k,v){const E=DB.settings.evOpts=DB.settings.evOpts&&typeof DB.settings.evOpts==='object'?DB.settings.evOpts:{};(E[DB.ev]=E[DB.ev]||{})[k]=v;save()}
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 // a newer/older version number alone never resets records; anything without a sessions list is not usable
 function normalizeDB(d){if(!d||typeof d!=='object'||!Array.isArray(d.sessions))return null;
@@ -1092,7 +1101,7 @@ function bindTouch(area,timer){area.addEventListener('pointerdown',e=>{if(e.targ
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)timer.abortHold()});
   area.addEventListener('pointercancel',()=>timer.abortHold());
   area.addEventListener('contextmenu',e=>e.preventDefault())}
-const timerOpts=()=>({inspect:DB.settings.inspect,hold:+DB.settings.hold,hide:DB.settings.hide});
+const timerOpts=(ev=DB.ev)=>({inspect:evOpt('inspect',ev),hold:+evOpt('hold',ev),hide:evOpt('hide',ev)});
 // while the solo/online timer runs, a touch anywhere on the page stops it; that touch's release and click are swallowed
 // so the button under the finger does not fire
 const STOPANY={t:null,eatClick:false};
@@ -1111,7 +1120,7 @@ function eventOptions(sel){const cu=DB.custom.map(c=>`<option value="${esc(c.id)
   return BUILTIN.map(e=>`<option value="${e.id}"${e.id===sel?' selected':''}>${esc(e.name)}</option>`).join('')+(cu?`<optgroup label="追加した種目">${cu}</optgroup>`:'')}
 function fillEventSelects(){if(!BMAP[DB.ev]&&!DB.custom.some(c=>c.id===DB.ev))DB.ev='333';$('#evSel').innerHTML=eventOptions(DB.ev);
   $('#onEv').innerHTML=eventOptions(DB.ev);$('#lbEv').innerHTML=eventOptions(LB.ev)}
-$('#evSel').addEventListener('change',e=>{DB.ev=e.target.value;save();nextMain();mainT.reset();renderMain();if(TAB==='stats')renderStats();if(TAB==='shop')renderShop()});
+$('#evSel').addEventListener('change',e=>{DB.ev=e.target.value;save();nextMain();mainT.reset();if(evOpt('input')!=='stackmat')smStop();renderMain();if(TAB==='stats')renderStats();if(TAB==='shop')renderShop()});
 
 /* ================= shop tab: Amazon search links (same words and URL rules as events.html / site.js) ================= */
 // puz: which events a group belongs to (custom events follow their base puzzle). links: [search words, button text]
@@ -1145,7 +1154,7 @@ let curScr='',curLab='',curPend=false,scrTok=0,openRow=-1;
 async function nextMain(){const tok=++scrTok,ev=eventById(DB.ev);curScr='';curPend=true;renderScr();const r=await makeScr(ev,rand32());if(tok!==scrTok)return;curScr=r.s;curLab=r.lab;curPend=false;renderScr()}
 // every way of timing (space / touch, typed, Stackmat) ends here
 function addSolve(t,p){document.body.classList.remove('running');const s=curSession();s.solves.push({t,p,s:curScr,d:Date.now()});save();nextMain();openRow=-1;renderMain()}
-const mainT=new STimer({el:$('#tdisp'),opts:timerOpts,locked:()=>DB.settings.input!=='touch',
+const mainT=new STimer({el:$('#tdisp'),opts:timerOpts,locked:()=>evOpt('input')!=='touch',
   onStart:()=>document.body.classList.add('running'),
   onCancel:()=>document.body.classList.remove('running'),
   onStop:({t,p})=>addSolve(t,p),
@@ -1160,15 +1169,17 @@ addEventListener('resize',()=>$$('.scr.mega').forEach(fitMega));
 function renderScr(){const ev=eventById(DB.ev);setScrText($('#scr'),scrText(curScr,curPend),ev);$('#scrLab').textContent=curPend?'':LABELS[curLab]||'';$('#diag').innerHTML=curScr?diagram(ev,curScr):''}
 function setPen(sess,i,v){if(v==='del'){sess.solves.splice(i,1)}else sess.solves[i].p=+v;save();openRow=-1;renderMain();mainT.render()}
 $('#lastBar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=curSession();if(!s.solves.length)return;setPen(s,s.solves.length-1,b.dataset.pen)});
-['optInsp','optHide'].forEach(id=>$('#'+id).addEventListener('change',e=>{DB.settings[id==='optInsp'?'inspect':'hide']=e.target.checked;save()}));
-$('#optHold').addEventListener('change',e=>{DB.settings.hold=+e.target.value;save()});
-const rkColors=()=>{const c=DB.settings.rankColors;return[0,1,2].map(k=>Array.isArray(c)&&/^#[0-9a-f]{6}$/i.test(c[k]||'')?c[k]:RK0[k])};
+['optInsp','optHide'].forEach(id=>$('#'+id).addEventListener('change',e=>setEvOpt(id==='optInsp'?'inspect':'hide',e.target.checked)));
+$('#optHold').addEventListener('change',e=>setEvOpt('hold',+e.target.value));
+const rkColors=()=>{const c=evOpt('rankColors');return[0,1,2].map(k=>Array.isArray(c)&&/^#[0-9a-f]{6}$/i.test(c[k]||'')?c[k]:RK0[k])};
 function applyRankColors(){const c=rkColors();c.forEach((v,k)=>{document.documentElement.style.setProperty('--rk'+(k+1),v);const el=$('#rk'+(k+1));if(el&&document.activeElement!==el)el.value=v})}
-[1,2,3].forEach(n=>$('#rk'+n).addEventListener('input',e=>{const c=rkColors();c[n-1]=e.target.value;DB.settings.rankColors=c;applyRankColors();save()}));
-$('#rkReset').addEventListener('click',()=>{DB.settings.rankColors=RK0.slice();applyRankColors();save()});
-$('#optDiag').addEventListener('change',e=>{DB.settings.diag=e.target.checked;save();applyMode()});
-$('#optInput').addEventListener('change',e=>{DB.settings.input=e.target.value;save();mainT.cancel();if(e.target.value!=='stackmat')smStop();applyMode()});
-function applyMode(){const m=DB.settings.input||'touch';document.body.classList.toggle('nodiag',DB.settings.diag===false);
+[1,2,3].forEach(n=>$('#rk'+n).addEventListener('input',e=>{const c=rkColors();c[n-1]=e.target.value;setEvOpt('rankColors',c);applyRankColors()}));
+$('#rkReset').addEventListener('click',()=>{setEvOpt('rankColors',RK0.slice());applyRankColors()});
+// the options of the event on screen become the shared ones, and every event's own options are dropped
+$('#optAll').addEventListener('click',()=>{EVOPT.forEach(k=>{const v=evOpt(k);DB.settings[k]=Array.isArray(v)?v.slice():v});DB.settings.evOpts={};save();renderMain();toast('すべての種目をこの設定にしました')});
+$('#optDiag').addEventListener('change',e=>{setEvOpt('diag',e.target.checked);applyMode()});
+$('#optInput').addEventListener('change',e=>{setEvOpt('input',e.target.value);mainT.cancel();if(e.target.value!=='stackmat')smStop();applyMode()});
+function applyMode(){const m=evOpt('input')||'touch';document.body.classList.toggle('nodiag',evOpt('diag')===false);
   $('#manBox').hidden=m!=='type';$('#smBox').hidden=m!=='stackmat';$('#thint').hidden=m!=='touch';$('#tarea').style.cursor=m==='touch'?'':'default'}
 
 /* typed times: "1234" = 12.34, "12345" = 1:23.45, "12.34", "1:02.34", "DNF", "DNF(12.34)", "12.34+" or "12.34+2" = +2 */
@@ -1209,8 +1220,8 @@ class SMDecoder{
 const SM={ctx:null,stream:null,node:null,last:0,run:false,done:false,timer:0};
 function smShow(dot,text){$('#smDot').className='dot'+(dot?' '+dot:'');$('#smSt').textContent=text}
 function smPacket(p){const first=!SM.last||performance.now()-SM.last>1000;SM.last=performance.now();if(first)smShow('on','タイマーとつながっています');
-  if(DB.settings.input!=='stackmat'||TAB!=='timer')return;const el=$('#tdisp');
-  if(p.st===' '&&p.ms>0){SM.run=true;SM.done=false;document.body.classList.add('running');el.dataset.st='run';el.textContent=DB.settings.hide?'計測中':fmt(p.ms);return}
+  if(evOpt('input')!=='stackmat'||TAB!=='timer')return;const el=$('#tdisp');
+  if(p.st===' '&&p.ms>0){SM.run=true;SM.done=false;document.body.classList.add('running');el.dataset.st='run';el.textContent=evOpt('hide')?'計測中':fmt(p.ms);return}
   if(SM.run&&p.ms>0){SM.run=false;SM.done=true;addSolve(p.ms,0);return}
   if(p.ms===0){SM.done=false;el.dataset.st=p.st==='A'||p.st==='C'?'ready':p.st==='L'||p.st==='R'?'hold':'idle';if(el.dataset.st!=='idle')el.textContent='0.00';else mainT.render()}}
 async function smStart(){if(SM.stream)return;smShow('','マイクの許可を待っています…');
@@ -1310,8 +1321,8 @@ function renderMain(){renderSessions();renderScr();renderBk();renderToday();cons
     if(openRow===i)rows+=`<tr class="detail"><td colspan="4"><div class="small muted">${esc(new Date(sv.d).toLocaleString('ja-JP'))}</div><div class="num small" style="white-space:pre-line;margin:4px 0">${esc(sv.s||'')}</div><div class="row"><button data-rp="0">OK</button><button data-rp="2000">+2</button><button data-rp="-1">DNF</button><button data-rp="del">削除</button></div></td></tr>`}
   $('#solveList').innerHTML=n?`<table><thead><tr>${[['n','#'],['t','タイム'],['a5','ao5'],['a12','ao12']].map(([k,l])=>`<th class="srt" data-sort="${k}" title="${k==='n'?'新しい順に戻す':'押すと速い順（もう一度で元の順）'}"${LSORT===k?' aria-sort="ascending"':''}>${l}${LSORT===k?' ▲':''}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`:`<div class="empty">まだ記録がありません。<br>スペースキーで計測を始めましょう。<br><button style="margin-top:10px" onclick="setTab('move')">csTimer の記録を移す</button></div>`;
   renderNext(ts,cur(r5));
-  $('#optInsp').checked=DB.settings.inspect;$('#optHide').checked=DB.settings.hide;$('#optHold').value=String(DB.settings.hold);
-  $('#optDiag').checked=DB.settings.diag!==false;$('#optInput').value=DB.settings.input||'touch';applyMode();applyRankColors();mainT.render()}
+  $('#optInsp').checked=!!evOpt('inspect');$('#optHide').checked=!!evOpt('hide');$('#optHold').value=String(evOpt('hold'));
+  $('#optDiag').checked=evOpt('diag')!==false;$('#optInput').value=evOpt('input')||'touch';$('#optEvName').textContent=eventById(DB.ev).name;applyMode();applyRankColors();mainT.render()}
 let LSORT='';
 $('#solveList').addEventListener('click',e=>{const h=e.target.closest('th[data-sort]');if(h){const k=h.dataset.sort;LSORT=k==='n'||LSORT===k?'':k;renderMain();return}
   const b=e.target.closest('button[data-rp]');if(b){setPen(curSession(),openRow,b.dataset.rp);return}
@@ -1480,7 +1491,7 @@ function lbNewRound(){const r={scr:'',pend:true,lab:'',a:null,b:null},id=LB.id;L
 const lbCur=()=>LB.rounds[LB.rounds.length-1];
 const lbDone=r=>r.a&&r.b;
 // a result is {t,p,ok}: ok turns true once that player picks OK/+2/DNF; when both have, the next round starts by itself 2 s later
-const LT=[0,1].map(k=>new STimer({el:[$('#lt'+(k+1)),$('#ft'+(k+1))],opts:()=>({inspect:DB.settings.inspect,hold:+DB.settings.hold,hide:false}),
+const LT=[0,1].map(k=>new STimer({el:[$('#lt'+(k+1)),$('#ft'+(k+1))],opts:()=>({inspect:evOpt('inspect',LB.ev),hold:+evOpt('hold',LB.ev),hide:false}),
   locked:()=>!lbCur()||!!lbCur()[k?'b':'a'],
   onStart:()=>{LB.chg[k]=null;renderLocal()},onCancel:()=>renderLocal(),
   onStop:({t,p})=>{lbCur()[k?'b':'a']={t,p,ok:false,at:performance.now()};lbRecord();renderLocal()},
@@ -1524,7 +1535,7 @@ $('#fsExit').addEventListener('click',()=>{LT.forEach(t=>t.cancel());lbFull(fals
 function lbHint(k,r,res){const t=LT[k];if(t.st==='run')return'どこを触っても止まります';if(t.holding)return t.st==='ready'?'離すとスタート':'そのまま長押し…';
   if(LB.chg[k]!=null)return'ラウンド '+(LB.chg[k]+1)+' の結果を選び直してください';
   if(t.st==='insp')return'観察中：長押し → 離してスタート';if(r.pend)return'手順を作っています…';
-  if(!res)return DB.settings.inspect?'タップで観察（15秒）を始める':'長押し → 緑になったら離してスタート';
+  if(!res)return evOpt('inspect',LB.ev)?'タップで観察（15秒）を始める':'長押し → 緑になったら離してスタート';
   if(!res.ok)return'結果を選んでください';const o=r[k?'a':'b'];if(!o||!o.ok)return'相手を待っています';return'2秒後に次のラウンド';}
 function renderLocal(){const ev=eventById(LB.ev),r=lbCur();$('#p1n').value=DB.settings.p1;$('#p2n').value=DB.settings.p2;$('#pl1n').textContent=DB.settings.p1;$('#pl2n').textContent=DB.settings.p2;
   $('#lbRound').textContent=ev.name+'　ラウンド '+LB.rounds.length;setScrText($('#lbScr'),scrText(r.scr,r.pend),ev);$('#lbLab').textContent=LABELS[r.lab]||'';$('#lbDiag').innerHTML=r.scr?diagram(ev,r.scr):'';
@@ -1562,7 +1573,7 @@ const pcf=p=>typeof p.presence.cf==='number'?Math.min(p.presence.cf,pres(p).leng
 function onWaiting(){const n=ON.raw.length,w=[];if(n&&ON.raw[n-1].ok===false)w.push({n:(DB.settings.nick||'ゲスト')+'（あなた）',s:'結果を選んでください'});
   others().forEach(p=>{if(pcf(p)<n)w.push({n:pnick(p),s:p.presence.st==='solving'?'計測中':pres(p).length>=n?'結果を選んでいます':'まだ解いていません'})});return w}
 // OK / +2 / DNF only show after a stop (until the next start), so a stray touch cannot change a result mid-solve
-const onT=new STimer({el:$('#onDisp'),opts:timerOpts,locked:()=>{if(!ON.ev||ON.raw.length>=150)return true;if(onWaiting().length){toast('全員が結果を選ぶまで次のラウンドは始められません');return true}return false},
+const onT=new STimer({el:$('#onDisp'),opts:()=>timerOpts(ON.ev&&ON.ev.id||DB.ev),locked:()=>{if(!ON.ev||ON.raw.length>=150)return true;if(onWaiting().length){toast('全員が結果を選ぶまで次のラウンドは始められません');return true}return false},
   onStart:()=>{ON.st='solving';ON.chg=false;ON.hed=null;$('#onPen').hidden=true;$('#onChg').hidden=true;onPresence()},onCancel:()=>{ON.st='idle';onPresence()},
   onStop:({t,p})=>{ON.raw.push({t,p,ok:false});ON.st='idle';onPresence();renderOnline()},
   idleText:()=>ON.raw.length?fmtSolve(ON.raw[ON.raw.length-1]):'0.00'});
@@ -1597,18 +1608,20 @@ async function peerJoin(code,host){const Peer=await loadPeer();
 const ONERR={'unavailable-id':'このコードのルームはもうあります。もう一度「作成」を押してください。','peer-unavailable':'そのコードのルームが見つかりません。コードと、作った人がページを開いたままかを確かめてください。',
   nolib:'オンライン対戦の部品を読み込めませんでした。通信状態を確かめてください。',timeout:'接続サーバーにつながりませんでした。少し待ってもう一度試してください。',
   'host-left':'ルームを作った人が退出したため、接続が切れました。','browser-incompatible':'このブラウザはオンライン対戦（WebRTC）に対応していません。'};
-async function onEnter(code,def){const err=$('#onErr');err.textContent='';code=code.trim().toLowerCase();
+async function onEnter(code,def,mine){const err=$('#onErr');err.textContent='';code=code.trim().toLowerCase();
   if(!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(code)){err.textContent='ルームコードは半角の英小文字・数字で入力してください。';return}
   const nick=$('#onNick').value.trim().slice(0,20);if(!nick){err.textContent='ニックネームを入れてください。';$('#onNick').focus();return}DB.settings.nick=nick;save();
   const room=await cap('room');err.textContent='接続しています…';
   try{ON.nr=room?await room.join(code):await peerJoin(code,!!def)}
-  catch(e){const c=e&&e.code||'error';err.textContent=ONERR[c]||'ルームに入れませんでした（'+c+'）。少し待ってもう一度試してください。';return}
+  catch(e){const c=e&&e.code||'error';err.textContent=mine&&c==='unavailable-id'?'この番号のルームはもう使われています。別の番号にするか、空欄にして作成してください。':ONERR[c]||'ルームに入れませんでした（'+c+'）。少し待ってもう一度試してください。';return}
   err.textContent='';
   ON.code=code;ON.def=def;ON.scrs={};ON.ev=def?resolveEvent(def):null;ON.raw=[];ON.st='idle';ON.chg=false;ON.hed=null;onT.reset();
   ON.nr.onPeers(ch=>{ON.peers=ch.peers;if(!ON.ev){const p=ch.peers.find(x=>!x.sameTab&&x.presence&&x.presence.def);if(p){ON.def=cleanDef(p.presence.def);ON.ev=resolveEvent(ON.def);onPresence()}}onRecord();renderOnline()},
     e=>{const m=ONERR[e&&e.code]||'接続が切れました（'+(e&&e.code)+'）。「退出」してから入り直してください。';$('#onErr').textContent=m;toast(m)});
   onPresence();renderOnline()}
-$('#onCreate').addEventListener('click',()=>{const id=$('#onEv').value;onEnter('cl-'+Math.random().toString(36).slice(2,8),defOf(id))});
+// a room number typed by the creator is kept for next time; left empty, a random code is made as before
+$('#onCreate').addEventListener('click',()=>{const id=$('#onEv').value,no=$('#onRoomNo').value.trim().toLowerCase();if(no!==(DB.settings.roomNo||'')){DB.settings.roomNo=no;save()}
+  onEnter(no||'cl-'+Math.random().toString(36).slice(2,8),defOf(id),!!no)});
 $('#onJoin').addEventListener('click',()=>onEnter($('#onCode').value,null));
 $('#onLeave').addEventListener('click',async()=>{if(ON.nr){try{await ON.nr.leave()}catch(e){}}ON.nr=null;ON.ev=null;ON.def=null;ON.peers=[];onT.reset();renderOnline()});
 $('#onCopy').addEventListener('click',()=>{const t=ON.code;navigator.clipboard.writeText(t).then(()=>toast('コードをコピーしました')).catch(()=>{const r=document.createRange();r.selectNodeContents($('#onCodeShow'));getSelection().removeAllRanges();getSelection().addRange(r);toast('選択しました。コピーしてください')})});
@@ -1624,7 +1637,7 @@ const pres=p=>Array.isArray(p.presence.res)?p.presence.res.slice(0,150).map(v=>t
 function onRecord(){if(!ON.ev)return;const me=onRes(),nick=DB.settings.nick||'ゲスト';others().forEach(p=>{const pr=pres(p),pn=pnick(p);
   for(let i=0;i<Math.min(me.length,pr.length);i++){if(pr[i]==null)continue;const x=ON.raw[i];
     upsertBattle({k:'O'+ON.code+':'+i+':'+pn,d:Date.now(),ev:ON.ev.name,evId:ON.ev.id,mode:'online',g:'O'+ON.code+':'+pn,i,s:onScramble(i+1).s,a:{n:nick,t:me[i],r:x.t,p:x.p},b:{n:pn,t:pr[i]}})}})}
-function renderOnline(){$('#onNick').value=DB.settings.nick||'';$('#onEv').innerHTML=eventOptions($('#onEv').value||DB.ev);
+function renderOnline(){$('#onNick').value=DB.settings.nick||'';if(document.activeElement!==$('#onRoomNo'))$('#onRoomNo').value=DB.settings.roomNo||'';$('#onEv').innerHTML=eventOptions($('#onEv').value||DB.ev);
   const inRoom=!!ON.nr;$('#onLobby').hidden=inRoom;$('#onRoom').hidden=!inRoom;if(!inRoom)return;
   $('#onCodeShow').textContent=ON.code;$('#onEvName').textContent=ON.ev?ON.ev.name:'（相手の種目を待っています）';
   const os=others(),me=onRes(),nick=DB.settings.nick||'ゲスト';
