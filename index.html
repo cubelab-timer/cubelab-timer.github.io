@@ -959,7 +959,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const SNAP='cubelab.snapshot',RESCUE='cubelab.rescue-';
 const META0=()=>({lastExport:0,exportedCount:0,snapDay:''});
 const RK0=['#1fa055','#e0463c','#2f6fe0'];
-function freshDB(){return{v:1,ev:'333',sessions:[],cur:{},custom:[],battles:[],meta:META0(),settings:{inspect:false,hold:300,hide:false,diag:true,input:'touch',subs:{},nick:'',p1:'プレイヤー1',p2:'プレイヤー2',targets:{},rankColors:RK0.slice(),evOpts:{},roomNo:''}}}
+function freshDB(){return{v:1,ev:'333',sessions:[],cur:{},custom:[],battles:[],meta:META0(),settings:{inspect:false,hold:300,hide:false,diag:true,input:'touch',subs:{},nick:'',p1:'プレイヤー1',p2:'プレイヤー2',targets:{},rankColors:RK0.slice(),evOpts:{},roomNo:'',avgs:[]}}}
 // timer options are kept per event in settings.evOpts[event id]; an event whose option was never changed uses the shared value in settings
 const EVOPT=['inspect','hold','hide','diag','input','rankColors'];
 const evOpt=(k,ev=DB.ev)=>{const o=DB.settings.evOpts&&DB.settings.evOpts[ev];return o&&typeof o==='object'&&k in o?o[k]:DB.settings[k]};
@@ -1104,6 +1104,8 @@ function modeOf(ts){const m=new Map();ts.forEach(t=>{if(t==null||t===Infinity)re
 function trimmedIdx(win,N){if(N<=3)return new Set();const k=Math.ceil(N*.05),o=win.map((t,i)=>[t,i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
   return new Set([...o.slice(0,k),...o.slice(N-k)].map(x=>x[1]))}
 const avLabel=N=>(N<=3?'mo':'ao')+N;
+// averages the user added (e.g. ao108), kept for every event in settings.avgs; 3 to 10000 solves
+const cAvgs=()=>[...new Set((Array.isArray(DB.settings.avgs)?DB.settings.avgs:[]).map(Number).filter(N=>N>=3&&N<=10000&&N===Math.floor(N)))].sort((a,b)=>a-b);
 const avBtn=(N,a,i)=>N>1&&i>=0&&a[i]!=null?`<button class="avl" data-avg="${N}:${i}" title="${avLabel(N)} の内訳を見る">${fmt(a[i])}</button>`:fmt(i>=0?a[i]:null);
 let avgText='';
 function openAvg(N,end){const s=curSession(),ev=eventById(s.ev);if(end<N-1||end>=s.solves.length)return;const st=end-N+1,sv=s.solves.slice(st,end+1),ts=sv.map(eff),cut=trimmedIdx(ts,N),v=rolling(ts,N)[N-1];
@@ -1366,7 +1368,7 @@ function renderMain(){renderSessions();renderScr();renderBk();renderToday();cons
   const r5=rollingC(ts,5),r12=rollingC(ts,12),r100=rollingC(ts,100),n=ts.length,b=basicC(ts);
   const cur=a=>n?a[n-1]:null;
   $('#qs').innerHTML=`<div class="h"></div><div class="h">現在</div><div class="h">ベスト</div>`+
-    [['単発',ts,1],['ao5',r5,5],['ao12',r12,12],['ao100',r100,100]].map(([l,a,N])=>`<div class="h">${l}</div><div>${avBtn(N,a,n-1)}</div><div>${avBtn(N,a,a.indexOf(bestOf(a)))}</div>`).join('')+
+    [['単発',ts,1],['ao5',r5,5],['ao12',r12,12],['ao100',r100,100],...cAvgs().filter(N=>![5,12,100].includes(N)).map(N=>[avLabel(N),rollingC(ts,N),N,1])].map(([l,a,N,c])=>`<div class="h">${l}</div><div>${avBtn(N,a,n-1)}</div><div>${c&&n<N?`<span class="muted small">あと${N-n}回</span>`:avBtn(N,a,a.indexOf(bestOf(a)))}</div>`).join('')+
     `<div class="h">平均</div><div>${fmt(b.mean)}</div><div class="muted">${n}回</div>`;
   // fastest three distinct times (DNF excluded) get the 1st/2nd/3rd colours, separately for singles, ao5 and ao12
   const top=top3(ts),top5=top3(r5),top12=top3(r12),rkc=(T,v)=>T.includes(v)?'rk'+(T.indexOf(v)+1):'';let rows='';
@@ -1424,7 +1426,7 @@ function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(
   const battleHtml=battleTable();
   if(!n){body.innerHTML=`<div class="card empty">このセッションにはまだ記録がありません。<br>タイマーで計測するか、「記録の移行」タブから csTimer の記録やサンプル記録を読み込めます。</div>`+battleHtml;return}
   const b=basic(ts),dnf=ts.filter(t=>t===Infinity).length,mo=modeOf(sessionsOf(DB.ev).flatMap(x=>x.solves.map(eff))),ti=recInfo(),td=periodStats(DB.ev,ti.r.a,ti.r.b);
-  const rows=[['単発',1],['mo3',3],['ao5',5],['ao12',12],['ao25',25],['ao50',50],['ao100',100],['ao200',200],['ao500',500],['ao1000',1000]].filter(r=>n>=r[1]);
+  const CA=cAvgs(),rows=[['単発',1],['mo3',3],['ao5',5],['ao12',12],['ao25',25],['ao50',50],['ao100',100],['ao200',200],['ao500',500],['ao1000',1000]].filter(r=>n>=r[1]&&!CA.includes(r[1])).concat(CA.map(N=>[avLabel(N),N,1])).sort((a,b)=>a[1]-b[1]);
   const R={};rows.forEach(([l,N])=>R[l]=rollingC(ts,N));
   body.innerHTML=`
   <div class="card"><div class="tiles">
@@ -1439,8 +1441,11 @@ function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(
   </div></div>
   <div class="sgrid">
     <div class="card"><h2>平均の記録</h2><div class="tbl"><table><thead><tr><th>種類</th><th>現在</th><th>ベスト</th><th>ベストの位置</th></tr></thead><tbody>
-      ${rows.map(([l,N])=>{const a=R[l],bv=bestOf(a),bi=a.indexOf(bv);return`<tr><td class="t">${l}</td><td>${avBtn(N,a,n-1)}</td><td class="best">${avBtn(N,a,bi)}</td><td class="muted">${bi<0?'–':(N>1?(bi-N+2)+'〜':'')+(bi+1)+'回目'}</td></tr>`}).join('')}
-    </tbody></table></div><p class="muted small">aoN は上下それぞれ5%（ao5・ao12は1回ずつ）を除いた平均。DNFは最も遅い扱いです。</p></div>
+      ${rows.map(([l,N,c])=>{const del=c?` <button class="ghost" style="padding:0 6px;font-size:11px;line-height:1.5" data-avdel="${N}" title="${l} を消す" aria-label="${l} を消す">×</button>`:'';if(n<N)return`<tr><td class="t">${l}${del}</td><td>–</td><td>–</td><td class="muted">あと${N-n}回</td></tr>`;
+        const a=R[l],bv=bestOf(a),bi=a.indexOf(bv);return`<tr><td class="t">${l}${del}</td><td>${avBtn(N,a,n-1)}</td><td class="best">${avBtn(N,a,bi)}</td><td class="muted">${bi<0?'–':(N>1?(bi-N+2)+'〜':'')+(bi+1)+'回目'}</td></tr>`}).join('')}
+    </tbody></table></div>
+    <div class="row" style="gap:6px;margin-top:8px"><label class="small">好きな平均を追加 ao<input type="number" id="avAddN" min="3" max="10000" step="1" placeholder="108" style="width:5.5em" aria-label="平均する回数"></label><button id="avAdd">追加</button></div>
+    <p class="muted small">aoN は上下それぞれ5%（ao5・ao12は1回ずつ）を除いた平均。DNFは最も遅い扱いです。追加した平均はすべての種目とタイマー画面にも出ます。</p></div>
     <div class="card"><h2>条件チェック</h2>
       <div class="cond"><span>連続</span><input type="number" id="cW" min="1" max="1000" value="${COND.W}"><span>回のうち</span><input type="number" id="cK" min="1" max="1000" value="${COND.K}"><span>回以上が</span><input type="number" id="cX" min="0.01" step="0.01" value="${COND.X}"><span>秒未満</span></div>
       <div class="chips"><button class="chip" data-c="5,5">5回中5回</button><button class="chip" data-c="12,12">12回中12回</button><button class="chip" data-c="12,10">12回中10回</button><button class="chip" data-c="50,45">50回中45回</button><button class="chip" data-c="100,90">100回中90回</button></div>
@@ -1481,6 +1486,12 @@ function renderSub(){const cv=$('#cvSub');if(!cv)return;const d=subDays(DB.ev),N
   [0,.5,1].forEach(f=>{const y=T+(1-f)*(h-T-B);c.beginPath();c.moveTo(L,y);c.lineTo(w-R,y);c.stroke();c.fillText(Math.round(mx*f),L-4,y+4)});
   v.forEach((x,i)=>{const bh=x.c/mx*(h-T-B);c.fillStyle=cssv('--good');c.fillRect(L+i*bw+1,h-B-bh,Math.max(1,bw-2),bh)});
   c.fillStyle=cssv('--muted');c.textAlign='center';const every=Math.ceil(v.length/7);v.forEach((x,i)=>{if(i%every===0)c.fillText(x.k.slice(5),L+i*bw+bw/2,h-8)})}
+// add / remove a user average (ao108 etc.)
+function addAvg(){const el=$('#avAddN'),N=Math.floor(+el.value);if(!(N>=3&&N<=10000)){toast('3〜10000 の回数を入れてください');return}
+  DB.settings.avgs=[...new Set([...cAvgs(),N])];save();renderStats();renderMain();toast(avLabel(N)+' を追加しました')}
+$('#stBody').addEventListener('click',e=>{if(e.target.closest('#avAdd')){addAvg();return}const d=e.target.closest('[data-avdel]');if(!d)return;
+  const N=+d.dataset.avdel;DB.settings.avgs=cAvgs().filter(x=>x!==N);save();renderStats();renderMain()});
+$('#stBody').addEventListener('keydown',e=>{if(e.target.id==='avAddN'&&e.key==='Enter'){e.preventDefault();addAvg()}});
 $('#stBody').addEventListener('change',e=>{if(e.target.id!=='subIn')return;const v=parseFloat(e.target.value);if(!(v>0))return;setSub(v)});
 $('#stBody').addEventListener('input',e=>{if(!['cW','cK','cX'].includes(e.target.id))return;const v=parseFloat(e.target.value);if(!(v>0))return;COND[e.target.id.slice(1)]=v;
   const s=curSession(),ts=s.solves.map(eff);renderCond(ts,s);histogram($('#cvHist'),ts,COND.X*1000)});
