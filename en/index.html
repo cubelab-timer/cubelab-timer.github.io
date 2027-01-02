@@ -298,7 +298,7 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
           <div id="smBox" class="manbox" hidden><span class="row"><span class="dot" id="smDot"></span><span id="smSt">Not connected</span></span><button id="smConn" class="pri">Connect Stackmat</button>
             <div class="small muted">Plug a Stackmat / SpeedStacks timer into the microphone jack with its cable (phones need an adapter), press "Connect" and allow the microphone. Each time the timer stops, the time is saved automatically.</div></div></div>
         <div id="fmBox" class="fmbox" hidden>
-          <div class="fmtop"><span id="fmClock" class="fmclock" title="Time left">60:00</span><button id="fmGo" class="pri">Start 60 min</button><button id="fmEnd" class="ghost" hidden>Stop the clock</button></div>
+          <div class="fmtop"><span id="fmClock" class="fmclock" title="Time left">60:00</span><span class="seg" id="fmMode" role="group" aria-label="Clock direction"><button data-up="0">Count down</button><button data-up="1">Count up</button></span><button id="fmGo" class="pri">Start 60 min</button><button id="fmEnd" class="ghost" hidden>Stop the clock</button></div>
           <textarea id="fmSol" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type your solution (e.g. R U R' F2 Rw x)" aria-label="Solution"></textarea>
           <div class="row" style="gap:10px"><span class="fmcnt" id="fmCnt">0 moves</span><span class="fmmsg small muted" id="fmMsg"></span><button id="fmOk" class="pri">Submit</button></div>
           <div class="row small" style="gap:8px"><label>Moves only <input type="number" id="fmNum" min="1" max="80" step="1" style="width:5em" aria-label="Moves"></label><button id="fmNumGo">Save</button><button id="fmDnf" class="ghost">Save as DNF</button></div>
@@ -1372,11 +1372,14 @@ function fmLive(){const j=fmJudge($('#fmSol').value,curScr),el=$('#fmMsg');FMPEN
   el.textContent=j.bad.length?'Cannot read: '+j.bad.slice(0,5).join(' ')+(j.bad.some(b=>/^[MESmes]/.test(b))?' (slice moves are not allowed in competition)':''):!j.mv.length?'':j.why.length?j.why[0]:'Solves the cube'}
 function fmSave(){try{FM?localStorage.setItem(FMK,JSON.stringify(FM)):localStorage.removeItem(FMK)}catch(e){}}
 function fmStop(){FM=null;FMDONE=false;fmSave();fmTick()}
+// the clock counts down from 60:00 (left) or up from 0:00 (used), settings.fmUp; either way 60 minutes is the limit
 function fmTick(){clearTimeout(FMTO);const c=$('#fmClock');if(!c)return;$('#fmGo').hidden=!!FM;$('#fmEnd').hidden=!FM;
-  if(!FM){c.textContent='60:00';c.className='fmclock muted';return}
-  const left=FM_LIM-(Date.now()-FM.st);c.textContent=left>0?fmtClock(left):'0:00';c.className='fmclock'+(left<=0?' over':left<=300000?' warn':'');
+  const up=!!DB.settings.fmUp;$$('#fmMode button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.up==='1')===up)));c.title=up?'Time used':'Time left';
+  if(!FM){c.textContent=up?'0:00':'60:00';c.className='fmclock muted';return}
+  const used=Date.now()-FM.st,left=FM_LIM-used;c.textContent=up?fmtClock(Math.floor(used/1000)*1000):left>0?fmtClock(left):'0:00';c.className='fmclock'+(left<=0?' over':left<=300000?' warn':'');
   if(left<=0&&!FMDONE){FMDONE=true;toast('60 minutes are up');fmLive()}
-  if(!$('#fmBox').hidden)FMTO=setTimeout(fmTick,left>0?(left%1000||1000):1000)}
+  if(!$('#fmBox').hidden)FMTO=setTimeout(fmTick,up?1000-used%1000:left>0?(left%1000||1000):1000)}
+$('#fmMode').addEventListener('click',e=>{const b=e.target.closest('button[data-up]');if(!b)return;DB.settings.fmUp=b.dataset.up==='1';save();fmTick()});
 function renderFmc(){const on=!!eventById(DB.ev).fmc;document.body.classList.toggle('fmc',on);$('#fmBox').hidden=!on;if(on){fmTick();fmLive()}}
 function fmRecord(t,p,m){const x={};if(m)x.m=m;if(FM)x.u=Math.min(Date.now()-FM.st,FM_LIM*2);FM=null;FMDONE=false;fmSave();$('#fmSol').value='';$('#fmNum').value='';addSolve(t,p,x);fmLive()}
 $('#fmGo').addEventListener('click',()=>{if(!curScr)return;FM={s:curScr,st:Date.now()};FMDONE=false;fmSave();fmTick();$('#fmSol').focus()});

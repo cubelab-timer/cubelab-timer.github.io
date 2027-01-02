@@ -298,7 +298,7 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
           <div id="smBox" class="manbox" hidden><span class="row"><span class="dot" id="smDot"></span><span id="smSt">未接続</span></span><button id="smConn" class="pri">Stackmat につなぐ</button>
             <div class="small muted">Stackmat / SpeedStacks タイマーをケーブルでマイク端子（スマホは変換アダプタ）につなぎ、「つなぐ」でマイクを許可してください。タイマーが止まると自動で記録します。</div></div></div>
         <div id="fmBox" class="fmbox" hidden>
-          <div class="fmtop"><span id="fmClock" class="fmclock" title="残り時間">60:00</span><button id="fmGo" class="pri">60分を計る</button><button id="fmEnd" class="ghost" hidden>計るのをやめる</button></div>
+          <div class="fmtop"><span id="fmClock" class="fmclock" title="残り時間">60:00</span><span class="seg" id="fmMode" role="group" aria-label="時計の向き"><button data-up="0">カウントダウン</button><button data-up="1">カウントアップ</button></span><button id="fmGo" class="pri">60分を計る</button><button id="fmEnd" class="ghost" hidden>計るのをやめる</button></div>
           <textarea id="fmSol" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="解答の手順を入力（例 R U R' F2 Rw x）" aria-label="解答の手順"></textarea>
           <div class="row" style="gap:10px"><span class="fmcnt" id="fmCnt">0手</span><span class="fmmsg small muted" id="fmMsg"></span><button id="fmOk" class="pri">提出</button></div>
           <div class="row small" style="gap:8px"><label>手数だけ記録 <input type="number" id="fmNum" min="1" max="80" step="1" style="width:5em" aria-label="手数"></label><button id="fmNumGo">記録</button><button id="fmDnf" class="ghost">DNFで記録</button></div>
@@ -1372,11 +1372,14 @@ function fmLive(){const j=fmJudge($('#fmSol').value,curScr),el=$('#fmMsg');FMPEN
   el.textContent=j.bad.length?'読めない記号：'+j.bad.slice(0,5).join(' ')+(j.bad.some(b=>/^[MESmes]/.test(b))?'（スライスは大会では使えません）':''):!j.mv.length?'':j.why.length?j.why[0]:'揃います'}
 function fmSave(){try{FM?localStorage.setItem(FMK,JSON.stringify(FM)):localStorage.removeItem(FMK)}catch(e){}}
 function fmStop(){FM=null;FMDONE=false;fmSave();fmTick()}
+// the clock counts down from 60:00 (left) or up from 0:00 (used), settings.fmUp; either way 60 minutes is the limit
 function fmTick(){clearTimeout(FMTO);const c=$('#fmClock');if(!c)return;$('#fmGo').hidden=!!FM;$('#fmEnd').hidden=!FM;
-  if(!FM){c.textContent='60:00';c.className='fmclock muted';return}
-  const left=FM_LIM-(Date.now()-FM.st);c.textContent=left>0?fmtClock(left):'0:00';c.className='fmclock'+(left<=0?' over':left<=300000?' warn':'');
+  const up=!!DB.settings.fmUp;$$('#fmMode button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.up==='1')===up)));c.title=up?'経過時間':'残り時間';
+  if(!FM){c.textContent=up?'0:00':'60:00';c.className='fmclock muted';return}
+  const used=Date.now()-FM.st,left=FM_LIM-used;c.textContent=up?fmtClock(Math.floor(used/1000)*1000):left>0?fmtClock(left):'0:00';c.className='fmclock'+(left<=0?' over':left<=300000?' warn':'');
   if(left<=0&&!FMDONE){FMDONE=true;toast('60分たちました');fmLive()}
-  if(!$('#fmBox').hidden)FMTO=setTimeout(fmTick,left>0?(left%1000||1000):1000)}
+  if(!$('#fmBox').hidden)FMTO=setTimeout(fmTick,up?1000-used%1000:left>0?(left%1000||1000):1000)}
+$('#fmMode').addEventListener('click',e=>{const b=e.target.closest('button[data-up]');if(!b)return;DB.settings.fmUp=b.dataset.up==='1';save();fmTick()});
 function renderFmc(){const on=!!eventById(DB.ev).fmc;document.body.classList.toggle('fmc',on);$('#fmBox').hidden=!on;if(on){fmTick();fmLive()}}
 function fmRecord(t,p,m){const x={};if(m)x.m=m;if(FM)x.u=Math.min(Date.now()-FM.st,FM_LIM*2);FM=null;FMDONE=false;fmSave();$('#fmSol').value='';$('#fmNum').value='';addSolve(t,p,x);fmLive()}
 $('#fmGo').addEventListener('click',()=>{if(!curScr)return;FM={s:curScr,st:Date.now()};FMDONE=false;fmSave();fmTick();$('#fmSol').focus()});
