@@ -83,6 +83,15 @@ h3{font-size:13px;margin:0 0 8px;color:var(--muted);letter-spacing:.04em}
 .tdisp[data-st=ready]{color:var(--ready)}
 .tdisp[data-st=insp],.tdisp[data-st=arm]{color:var(--warn)}
 .hint{margin-top:10px;color:var(--muted);font-size:12px;text-align:center}
+.fmbox{display:flex;flex-direction:column;gap:8px;margin:12px 0 4px}
+.fmbox .fmtop{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fmclock{font-family:var(--f-mono);font-weight:700;font-variant-numeric:tabular-nums;font-size:clamp(34px,7vw,56px);line-height:1;margin-right:auto}
+.fmclock.warn{color:var(--warn)}.fmclock.over{color:var(--bad)}
+#fmSol{width:100%;min-height:84px;font-family:var(--f-mono);font-size:17px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);box-sizing:border-box;resize:vertical}
+.fmcnt{font-family:var(--f-mono);font-weight:700;font-size:20px}
+.fmmsg{flex:1;min-width:180px}.fmmsg.bad{color:var(--bad)}.fmmsg.ok{color:var(--good)}
+.fmsol{font-family:var(--f-mono)}
+body.fmc #today span:has(> #subTap),body.fmc #today span:has(> #subTap)+span,body.fmc .card:has(#cvSub),body.fmc .card:has(#condRes),body.fmc .card:has(#cvHist) p,body.fmc #nxBox,body.fmc #tarea,body.fmc .opts label:has(#optInsp),body.fmc .opts label:has(#optHold),body.fmc .opts label:has(#optHide),body.fmc .opts label:has(#optInput),body.fmc .opts .rkset,body.fmc [data-pen="2000"],body.fmc [data-rp="2000"]{display:none!important}
 .manbox{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:12px;max-width:440px;text-align:center}
 .manbox input{font-family:var(--f-mono);font-size:20px;width:11em}
 /* scramble drawing off: the touch areas take the freed space */
@@ -288,6 +297,13 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
             <div class="small muted" id="manMsg">タイムを入れて Enter。「1234」は 12.34、「12.34+」は +2、「DNF」は DNF になります。</div></div>
           <div id="smBox" class="manbox" hidden><span class="row"><span class="dot" id="smDot"></span><span id="smSt">未接続</span></span><button id="smConn" class="pri">Stackmat につなぐ</button>
             <div class="small muted">Stackmat / SpeedStacks タイマーをケーブルでマイク端子（スマホは変換アダプタ）につなぎ、「つなぐ」でマイクを許可してください。タイマーが止まると自動で記録します。</div></div></div>
+        <div id="fmBox" class="fmbox" hidden>
+          <div class="fmtop"><span id="fmClock" class="fmclock" title="残り時間">60:00</span><span class="seg" id="fmMode" role="group" aria-label="時計の向き"><button data-up="0">カウントダウン</button><button data-up="1">カウントアップ</button></span><button id="fmGo" class="pri">60分を計る</button><button id="fmEnd" class="ghost" hidden>計るのをやめる</button></div>
+          <textarea id="fmSol" rows="3" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="解答の手順を入力（例 R U R' F2 Rw x）" aria-label="解答の手順"></textarea>
+          <div class="row" style="gap:10px"><span class="fmcnt" id="fmCnt">0手</span><span class="fmmsg small muted" id="fmMsg"></span><button id="fmOk" class="pri">提出</button></div>
+          <div class="row small" style="gap:8px"><label>手数だけ記録 <input type="number" id="fmNum" min="1" max="80" step="1" style="width:5em" aria-label="手数"></label><button id="fmNumGo">記録</button><button id="fmDnf" class="ghost">DNFで記録</button></div>
+          <p class="small muted" style="margin:0">使える記号は R L U D F B（' と 2）、Rw などの2層回し、x y z の持ち替えです。大会と同じく持ち替えは0手、ほかは1手で数え、持ち替えを含めて80手までです。スライス（M E S）は大会では使えません。スクランブルのあとに解答を回して揃うかを確かめ、揃わなければ DNF になります。</p>
+        </div>
         <div class="lastbar dim" id="lastBar">
           <button data-pen="0">OK</button><button data-pen="2000">+2</button><button data-pen="-1">DNF</button><button data-pen="del">削除</button>
         </div>
@@ -558,7 +574,9 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
 function hashStr(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}return h>>>0}
 const ri=(rng,n)=>Math.floor(rng()*n);
 const mod=(a,n)=>((a%n)+n)%n;
-function fmt(ms){if(ms===Infinity)return 'DNF';if(ms==null||isNaN(ms))return '–';const cs=Math.floor(ms/10),s=Math.floor(cs/100),c=String(cs%100).padStart(2,'0');if(s>=60){const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')+'.'+c}return s+'.'+c}
+// FMV: true while the timer / stats tab shows 3x3 fewest moves, whose results are stored as moves*1000
+let FMV=false;const fmv=()=>FMV=(TAB==='timer'||TAB==='stats')&&!!eventById(DB.ev).fmc;
+function fmt(ms){if(ms===Infinity)return 'DNF';if(ms==null||isNaN(ms))return '–';if(FMV){const v=ms/1000;return Number.isInteger(v)?String(v):v.toFixed(2)}const cs=Math.floor(ms/10),s=Math.floor(cs/100),c=String(cs%100).padStart(2,'0');if(s>=60){const m=Math.floor(s/60);return m+':'+String(s%60).padStart(2,'0')+'.'+c}return s+'.'+c}
 const eff=s=>s.p===-1?Infinity:s.t+s.p;
 const fmtSolve=s=>!s?'0.00':s.p===-1?'DNF':fmt(s.t+s.p)+(s.p?'+':'');
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2200)}
@@ -931,9 +949,12 @@ function rsScramble(kind,rng){const o=rsPuzzle(kind);
 /* 3x3: Kociemba two-phase solver (cubejs) in a background worker; main-thread fallback */
 const CJ=['https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/cube.js','https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/solve.js'];
 const C3CODE=`function m32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function c3one(seed,st){var R0=Math.random;Math.random=m32(seed);try{var p=(st?new Cube({center:[0,1,2,3,4,5],cp:st.cp,co:st.co,ep:st.ep,eo:st.eo}):Cube.random()).solve().trim().split(/\\s+/).filter(Boolean);return p.reverse().map(function(m){return m.slice(-1)==="'"?m.slice(0,-1):m.slice(-1)==='2'?m:m+"'"}).join(' ')}finally{Math.random=R0}}`;
+function fmcOne(){for(var k=0;k<40;k++){var T=Cube.random(),c=new Cube();c.move("F' U R");c.multiply(T);c.move("F' U R");var x=c.solve().trim().split(/\\s+/).filter(Boolean).reverse().map(function(m){return m.slice(-1)==="'"?m.slice(0,-1):m.slice(-1)==='2'?m:m+"'"});if(!x.length||'FB'.indexOf(x[0][0])>=0||'RL'.indexOf(x[x.length-1][0])>=0)continue;return "R' U' F "+x.join(' ')+" R' U' F"}return null}
+function c3one(seed,st){var R0=Math.random;Math.random=m32(seed);try{if(st&&st.fmc)return fmcOne();var p=(st?new Cube({center:[0,1,2,3,4,5],cp:st.cp,co:st.co,ep:st.ep,eo:st.eo}):Cube.random()).solve().trim().split(/\\s+/).filter(Boolean);return p.reverse().map(function(m){return m.slice(-1)==="'"?m.slice(0,-1):m.slice(-1)==='2'?m:m+"'"}).join(' ')}finally{Math.random=R0}}`;
 const C3={st:'idle',w:null,pend:new Map(),queue:[],seq:0};
-function c3one(seed,st){const R0=Math.random;Math.random=mulberry32(seed);try{return invAlg((st?new window.Cube({center:[0,1,2,3,4,5],...st}):window.Cube.random()).solve().trim().split(/\s+/).filter(Boolean)).join(' ')}finally{Math.random=R0}}
+function fmcMain(){const C=window.Cube;for(let k=0;k<40;k++){const T=C.random(),c=new C();c.move("F' U R");c.multiply(T);c.move("F' U R");const x=invAlg(c.solve().trim().split(/\s+/).filter(Boolean));
+  if(!x.length||'FB'.includes(x[0][0])||'RL'.includes(x[x.length-1][0]))continue;return"R' U' F "+x.join(' ')+" R' U' F"}return null}
+function c3one(seed,st){const R0=Math.random;Math.random=mulberry32(seed);try{if(st&&st.fmc)return fmcMain();return invAlg((st?new window.Cube({center:[0,1,2,3,4,5],...st}):window.Cube.random()).solve().trim().split(/\s+/).filter(Boolean)).join(' ')}finally{Math.random=R0}}
 function c3flush(){const take=()=>C3.queue.splice(0);
   if(C3.st==='ready')take().forEach(q=>C3.w.postMessage(q));
   else if(C3.st==='ready-main'||C3.st==='fail')take().forEach(q=>{const r=C3.pend.get(q.id);C3.pend.delete(q.id);let s=null;if(C3.st==='ready-main'){try{s=c3one(q.seed,q.st)}catch(e){}}r(s)})}
@@ -1023,6 +1044,7 @@ const BUILTIN=[
   {id:'777',name:'7×7',puz:'nxn:7',wca:'move',scr:r=>nxnScramble(7,100,r)},
   {id:'333oh',name:'3×3 片手',puz:'nxn:3',wca:'state',c3:s=>s},
   {id:'333bf',name:'3×3 目隠し',puz:'nxn:3',wca:'state',c3:orientBLD},
+  {id:'333fm',name:'3×3 最少手数（FMC）',puz:'nxn:3',wca:'state',fmc:true},
   {id:'pyra',name:'ピラミンクス',puz:'pyra',wca:'state',scr:r=>rsScramble('pyra',r)},
   {id:'skewb',name:'スキューブ',puz:'skewb',wca:'state',scr:r=>rsScramble('skewb',r)},
   {id:'mega',name:'メガミンクス',puz:'mega',wca:'move',scr:megaScramble},
@@ -1033,12 +1055,13 @@ const BUILTIN=[
 ];
 const rand32=()=>Math.floor(Math.random()*4294967296);
 async function makeScr(ev,seed){const rng=mulberry32(seed>>>0);
+  if(ev.fmc){const s=await c3scr(seed>>>0,{fmc:1});return s?{s,lab:ev.custom?'':'fmc'}:{s:"R' U' F "+nxnScramble(3,22,rng)+" R' U' F",lab:'fallback'}}
   if(ev.sub){const S=SUBS[ev.sub];if(S.mv)return{s:S.mv(rng),lab:''};const s=await c3scr(seed>>>0,subState(ev.sub,ev.cases,rng));return s?{s,lab:''}:{s:'',lab:'subfail'}}
   if(ev.c3){const s=await c3scr(seed>>>0);if(s)return{s:ev.c3(s,rng),lab:ev.custom?'':'state'};return{s:nxnScramble(3,22,rng),lab:'fallback'}}
   // square-1's solver can take a moment: let the screen update first
   if(ev.puz==='sq1')await new Promise(r=>setTimeout(r,30));
   return{s:ev.scr(rng),lab:ev.custom?'':ev.wca}}
-const LABELS={state:'WCA方式（ランダム状態）',move:'WCA方式（規定の手数のランダム手順）',no:'WCA非公式（ランダム手順・この種目の公式方式は未対応）',fallback:'仮の手順（3×3の公式方式を準備できませんでした）',subfail:'区間練習の手順を作れませんでした（3×3の手順を作る部品を読み込めませんでした。通信を確かめてください）'};
+const LABELS={fmc:'WCA方式（ランダム状態・最初と最後が R\' U\' F）',state:'WCA方式（ランダム状態）',move:'WCA方式（規定の手数のランダム手順）',no:'WCA非公式（ランダム手順・この種目の公式方式は未対応）',fallback:'仮の手順（3×3の公式方式を準備できませんでした）',subfail:'区間練習の手順を作れませんでした（3×3の手順を作る部品を読み込めませんでした。通信を確かめてください）'};
 const scrText=(s,pend)=>s||(pend?'手順を作っています…':'（この種目は手順なし）');
 const BMAP=Object.fromEntries(BUILTIN.map(e=>[e.id,e]));
 function cleanDef(d){if(!d||typeof d!=='object')return null;if(typeof d.id==='string'&&BMAP[d.id]&&!d.base)return{id:d.id};
@@ -1049,7 +1072,7 @@ function resolveEvent(d){d=cleanDef(d);if(!d)return BMAP['333'];if(!d.base)retur
   if(d.base==='nxn')return{id:d.id,name:d.name,custom:d,puz:'nxn:'+d.n,scr:r=>nxnScramble(d.n,d.len,r)};
   if(d.base==='none')return{id:d.id,name:d.name,custom:d,puz:null,scr:()=>''};
   if(SUBS[d.base])return{id:d.id,name:d.name,custom:d,puz:'nxn:3',sub:d.base,cases:d.cases||null};
-  const b=BMAP[d.base];return{id:d.id,name:d.name,custom:d,puz:b.puz,scr:b.scr,c3:b.c3}}
+  const b=BMAP[d.base];return{id:d.id,name:d.name,custom:d,puz:b.puz,scr:b.scr,c3:b.c3,fmc:b.fmc}}
 const eventById=id=>BMAP[id]||resolveEvent(DB.custom.find(c=>c.id===id))||BMAP['333'];
 const defOf=id=>BMAP[id]?{id}:cleanDef(DB.custom.find(c=>c.id===id));
 function diagram(ev,scr){if(!ev.puz)return'';try{const P=getPuzzle(ev.puz);return P.svg(P.apply(P.solved(),scr))}catch(e){return''}}
@@ -1272,14 +1295,14 @@ document.addEventListener('click',e=>{if(!STOPANY.eatClick)return;STOPANY.eatCli
 
 /* ================= tabs & event selects ================= */
 let TAB='timer';
-function setTab(t){TAB=t;$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));$$('.tab[id^=tab-]').forEach(s=>s.hidden=s.id!=='tab-'+t);
+function setTab(t){TAB=t;fmv();$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));$$('.tab[id^=tab-]').forEach(s=>s.hidden=s.id!=='tab-'+t);
   if(t==='stats')renderStats();if(t==='local')renderLocal();if(t==='online')renderOnline();if(t==='wca')renderWCA();if(t==='move')renderMove();if(t==='data')renderData();if(t==='shop')renderShop()}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
 const isOfficial=e=>!!e.wca;
-function eventOptions(sel){const o=(v,n)=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(n)}</option>`,cu=DB.custom.map(c=>o(c.id,c.name)).join('');
-  return`<optgroup label="公式種目">${BUILTIN.filter(isOfficial).map(e=>o(e.id,e.name)).join('')}</optgroup><optgroup label="非公式種目">${BUILTIN.filter(e=>!isOfficial(e)).map(e=>o(e.id,e.name)).join('')}</optgroup>`+(cu?`<optgroup label="追加した種目">${cu}</optgroup>`:'')}
+function eventOptions(sel,timed){const o=(v,n)=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(n)}</option>`,cu=DB.custom.filter(c=>!timed||!resolveEvent(c).fmc).map(c=>o(c.id,c.name)).join('');
+  return`<optgroup label="公式種目">${BUILTIN.filter(e=>isOfficial(e)&&!(timed&&e.fmc)).map(e=>o(e.id,e.name)).join('')}</optgroup><optgroup label="非公式種目">${BUILTIN.filter(e=>!isOfficial(e)).map(e=>o(e.id,e.name)).join('')}</optgroup>`+(cu?`<optgroup label="追加した種目">${cu}</optgroup>`:'')}
 function fillEventSelects(){if(!BMAP[DB.ev]&&!DB.custom.some(c=>c.id===DB.ev))DB.ev='333';$('#evSel').innerHTML=eventOptions(DB.ev);
-  $('#onEv').innerHTML=eventOptions(DB.ev);$('#lbEv').innerHTML=eventOptions(LB.ev)}
+  $('#onEv').innerHTML=eventOptions(eventById(DB.ev).fmc?'333':DB.ev,1);$('#lbEv').innerHTML=eventOptions(eventById(LB.ev).fmc?'333':LB.ev,1)}
 $('#evSel').addEventListener('change',e=>{DB.ev=e.target.value;save();nextMain();mainT.reset();if(evOpt('input')!=='stackmat')smStop();renderMain();if(TAB==='stats')renderStats();if(TAB==='shop')renderShop()});
 
 /* ================= shop tab: Amazon search links (same words and URL rules as events.html / site.js) ================= */
@@ -1311,16 +1334,66 @@ $('#evAdd').addEventListener('click',()=>{setTab('data');$('#ceName').focus()});
 
 /* ================= main timer ================= */
 let curScr='',curLab='',curPend=false,scrTok=0,openRow=-1;
-async function nextMain(){const tok=++scrTok,ev=eventById(DB.ev);curScr='';curPend=true;renderScr();const r=await makeScr(ev,rand32());if(tok!==scrTok)return;curScr=r.s;curLab=r.lab;curPend=false;renderScr()}
+async function nextMain(){const tok=++scrTok,ev=eventById(DB.ev);if(ev.fmc&&FM){curScr=FM.s;curLab='fmc';curPend=false;renderScr();return}curScr='';curPend=true;renderScr();const r=await makeScr(ev,rand32());if(tok!==scrTok)return;curScr=r.s;curLab=r.lab;curPend=false;renderScr()}
 // every way of timing (space / touch, typed, Stackmat) ends here
-function addSolve(t,p){document.body.classList.remove('running');const s=curSession();s.solves.push({t,p,s:curScr,d:Date.now()});save();nextMain();openRow=-1;renderMain()}
-const mainT=new STimer({el:$('#tdisp'),opts:timerOpts,locked:()=>evOpt('input')!=='touch',
+function addSolve(t,p,x){document.body.classList.remove('running');const s=curSession();s.solves.push(Object.assign({t,p,s:curScr,d:Date.now()},x||{}));save();nextMain();openRow=-1;renderMain()}
+const mainT=new STimer({el:$('#tdisp'),opts:timerOpts,locked:()=>evOpt('input')!=='touch'||!!eventById(DB.ev).fmc,
   onStart:()=>document.body.classList.add('running'),
   onCancel:()=>document.body.classList.remove('running'),
   onStop:({t,p})=>addSolve(t,p),
   idleText:()=>{const s=curSession().solves;return s.length?fmtSolve(s[s.length-1]):'0.00'}});
 bindTouch($('#tarea'),mainT);
-$('#scrNext').addEventListener('click',()=>nextMain());
+$('#scrNext').addEventListener('click',()=>{if(eventById(DB.ev).fmc){fmStop();$('#fmSol').value=''}nextMain()});
+/* ================= 3x3 fewest moves (FMC) =================
+   results are moves*1000 (so averages and charts work unchanged); the solution is checked like WCA Article E:
+   only letters, digits and apostrophes count, faces in any case (r = R), Rw / 2Rw, x y z, R2' = R2, no slices;
+   moves are counted in OBTM (rotations 0), at most 80 with rotations (ETM), and scramble + solution must solve the cube */
+const FM_LIM=3600000,FMK='cubelab.fmc';
+let FM=null,FMPEND='',FMTO=0,FMDONE=false;
+try{const o=JSON.parse(localStorage.getItem(FMK)||'null');if(o&&typeof o.s==='string'&&o.st>0&&Date.now()-o.st<2*FM_LIM)FM={s:o.s,st:+o.st}}catch(e){}
+const fmtClock=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function fmParse(str){const t=String(str||'').replace(/[’‘`´]/g,"'").replace(/[^A-Za-z0-9'\s]/g,' '),rx=/\s*([0-9]*)([A-Za-z])([wW]?)([0-9']*)/y,mv=[],bad=[];
+  let m;rx.lastIndex=0;while(rx.lastIndex<t.length){const at=rx.lastIndex;m=rx.exec(t);
+    if(!m){const r=t.slice(at).trim();if(r)bad.push(r.split(/\s+/)[0]);break}
+    const L=m[2].toUpperCase(),w=!!m[3],ap=(m[4].match(/'/g)||[]).length,dg=m[4].replace(/'/g,''),raw=m[0].trim();
+    const suf=dg==='2'?'2':dg===''&&ap<=1?(ap?"'":''):null;
+    if(suf===null||(m[1]&&!(m[1]==='2'&&w))){bad.push(raw);continue}
+    if('URFDLB'.includes(L))mv.push(L+(w?'w':'')+suf);else if('XYZ'.includes(L)&&!w&&!m[1])mv.push(L.toLowerCase()+suf);else bad.push(raw)}
+  return{mv,bad}}
+function fmSolved(scr,mv){const P=getPuzzle('nxn:3'),st=P.apply(P.solved(),scr+' '+mv.join(' '));for(let f=0;f<6;f++)for(let i=1;i<9;i++)if(st[f*9+i]!==st[f*9])return false;return true}
+function fmJudge(text,scr){const{mv,bad}=fmParse(text),n=mv.filter(x=>!'xyz'.includes(x[0])).length,why=[];
+  if(!bad.length&&mv.length){if(!fmSolved(scr,mv))why.push('この手順では揃いません');if(mv.length>80)why.push('持ち替えを含めて80手を超えています');
+    const inv=invAlg(scr.split(/\s+/).filter(Boolean));if(mv.length>=4&&mv.slice(0,4).every((x,i)=>x===inv[i]))why.push('スクランブルを逆から回した手順で始まっています');
+    if(FM&&Date.now()-FM.st>FM_LIM)why.push('60分を過ぎています')}
+  return{mv,bad,n,why}}
+function fmLive(){const j=fmJudge($('#fmSol').value,curScr),el=$('#fmMsg');FMPEND='';
+  $('#fmCnt').textContent=j.n+'手'+(j.mv.length>j.n?`（持ち替え${j.mv.length-j.n}）`:'');
+  el.className='fmmsg small '+(j.bad.length?'bad':j.mv.length&&!j.why.length?'ok':'muted');
+  el.textContent=j.bad.length?'読めない記号：'+j.bad.slice(0,5).join(' ')+(j.bad.some(b=>/^[MESmes]/.test(b))?'（スライスは大会では使えません）':''):!j.mv.length?'':j.why.length?j.why[0]:'揃います'}
+function fmSave(){try{FM?localStorage.setItem(FMK,JSON.stringify(FM)):localStorage.removeItem(FMK)}catch(e){}}
+function fmStop(){FM=null;FMDONE=false;fmSave();fmTick()}
+// the clock counts down from 60:00 (left) or up from 0:00 (used), settings.fmUp; either way 60 minutes is the limit
+function fmTick(){clearTimeout(FMTO);const c=$('#fmClock');if(!c)return;$('#fmGo').hidden=!!FM;$('#fmEnd').hidden=!FM;
+  const up=!!DB.settings.fmUp;$$('#fmMode button').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.up==='1')===up)));c.title=up?'経過時間':'残り時間';
+  if(!FM){c.textContent=up?'0:00':'60:00';c.className='fmclock muted';return}
+  const used=Date.now()-FM.st,left=FM_LIM-used;c.textContent=up?fmtClock(Math.floor(used/1000)*1000):left>0?fmtClock(left):'0:00';c.className='fmclock'+(left<=0?' over':left<=300000?' warn':'');
+  if(left<=0&&!FMDONE){FMDONE=true;toast('60分たちました');fmLive()}
+  if(!$('#fmBox').hidden)FMTO=setTimeout(fmTick,up?1000-used%1000:left>0?(left%1000||1000):1000)}
+$('#fmMode').addEventListener('click',e=>{const b=e.target.closest('button[data-up]');if(!b)return;DB.settings.fmUp=b.dataset.up==='1';save();fmTick()});
+function renderFmc(){const on=!!eventById(DB.ev).fmc;document.body.classList.toggle('fmc',on);$('#fmBox').hidden=!on;if(on){fmTick();fmLive()}}
+function fmRecord(t,p,m){const x={};if(m)x.m=m;if(FM)x.u=Math.min(Date.now()-FM.st,FM_LIM*2);FM=null;FMDONE=false;fmSave();$('#fmSol').value='';$('#fmNum').value='';addSolve(t,p,x);fmLive()}
+$('#fmGo').addEventListener('click',()=>{if(!curScr)return;FM={s:curScr,st:Date.now()};FMDONE=false;fmSave();fmTick();$('#fmSol').focus()});
+$('#fmEnd').addEventListener('click',()=>{fmStop();fmLive()});
+$('#fmSol').addEventListener('input',fmLive);
+$('#fmOk').addEventListener('click',()=>{const text=$('#fmSol').value,j=fmJudge(text,curScr),el=$('#fmMsg');if(!curScr)return;
+  if(j.bad.length||!j.mv.length){fmLive();if(!j.mv.length&&!j.bad.length){el.className='fmmsg small bad';el.textContent='解答の手順を入れてください'}return}
+  if(j.why.length&&FMPEND!==text){FMPEND=text;el.className='fmmsg small bad';el.textContent=j.why[0]+'。このまま記録すると DNF です（もう一度「提出」で DNF として記録）';return}
+  fmRecord(j.n*1000,j.why.length?-1:0,j.mv.join(' '))});
+$('#fmNumGo').addEventListener('click',()=>{const v=Math.round(+$('#fmNum').value);if(!(v>=1&&v<=80)){toast('1〜80 の手数を入れてください');return}fmRecord(v*1000,0,'')});
+$('#fmNum').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#fmNumGo').click()}});
+$('#fmDnf').addEventListener('click',()=>{if(curScr)fmRecord(0,-1,$('#fmSol').value.trim().slice(0,800))});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&FM)fmTick()});
+
 // shows a scramble; megaminx keeps each line whole and shrinks the font until the longest line fits
 function setScrText(el,text,ev){const mega=!!(ev&&ev.puz==='mega'&&text.includes('\n'));el.textContent=text;el.classList.toggle('mega',mega);el.style.fontSize='';if(mega)fitMega(el)}
 function fitMega(el){const longest=Math.max(...el.textContent.split('\n').map(l=>l.length)),w=el.clientWidth;if(!w||!longest)return;
@@ -1466,11 +1539,11 @@ $('#today').addEventListener('click',e=>{const b=e.target.closest('#subTap');if(
   inp.addEventListener('keydown',k=>{k.stopPropagation();if(k.key==='Enter'){k.preventDefault();fin(true)}else if(k.key==='Escape'){k.preventDefault();fin(false)}});
   inp.addEventListener('blur',()=>fin(true));
   const w=document.createElement('span');w.append(inp,' 秒未満');b.replaceWith(w);inp.focus();inp.select()});
-function renderMain(){renderSessions();renderScr();renderBk();renderToday();const s=curSession(),ts=s.solves.map(eff);
+function renderMain(){fmv();renderFmc();renderSessions();renderScr();renderBk();renderToday();const s=curSession(),ts=s.solves.map(eff);
   const r5=rollingC(ts,5),r12=rollingC(ts,12),r100=rollingC(ts,100),n=ts.length,b=basicC(ts);
   const cur=a=>n?a[n-1]:null;
   $('#qs').innerHTML=`<div class="h"></div><div class="h">現在</div><div class="h">ベスト</div>`+
-    [['単発',ts,1],['ao5',r5,5],['ao12',r12,12],['ao100',r100,100],...cAvgs().filter(N=>![5,12,100].includes(N)).map(N=>[avLabel(N),rollingC(ts,N),N,1])].map(([l,a,N,c])=>`<div class="h">${l}</div><div>${avBtn(N,a,n-1)}</div><div>${c&&n<N?`<span class="muted small">あと${N-n}回</span>`:avBtn(N,a,a.indexOf(bestOf(a)))}</div>`).join('')+
+    [['単発',ts,1],...(FMV?[['mo3',rollingC(ts,3),3]]:[]),['ao5',r5,5],['ao12',r12,12],['ao100',r100,100],...cAvgs().filter(N=>!(FMV&&N===3)).filter(N=>![5,12,100].includes(N)).map(N=>[avLabel(N),rollingC(ts,N),N,1])].map(([l,a,N,c])=>`<div class="h">${l}</div><div>${avBtn(N,a,n-1)}</div><div>${c&&n<N?`<span class="muted small">あと${N-n}回</span>`:avBtn(N,a,a.indexOf(bestOf(a)))}</div>`).join('')+
     `<div class="h">平均</div><div>${fmt(b.mean)}</div><div class="muted">${n}回</div>`;
   // fastest three distinct times (DNF excluded) get the 1st/2nd/3rd colours, separately for singles, ao5 and ao12
   const top=top3(ts),top5=top3(r5),top12=top3(r12),rkc=(T,v)=>T.includes(v)?'rk'+(T.indexOf(v)+1):'';let rows='';
@@ -1478,8 +1551,8 @@ function renderMain(){renderSessions();renderScr();renderBk();renderToday();cons
   const col=LSORT==='t'?ts:LSORT==='a5'?r5:LSORT==='a12'?r12:null,key=i=>col[i]==null?2e15:col[i]===Infinity?1e15:col[i];
   const order=[...Array(n).keys()].reverse();if(col)order.sort((a,b)=>key(a)-key(b)||b-a);
   for(const i of order.slice(0,LSHOW)){const sv=s.solves[i];rows+=`<tr class="s${openRow===i?' sel':''}" data-i="${i}"><td class="muted">${i+1}</td><td class="${top.includes(ts[i])?'rk'+(top.indexOf(ts[i])+1):ts[i]===Infinity?'dnf':''}">${fmtSolve(sv)}</td><td class="${rkc(top5,r5[i])}">${avBtn(5,r5,i)}</td><td class="${rkc(top12,r12[i])}">${avBtn(12,r12,i)}</td></tr>`;
-    if(openRow===i)rows+=`<tr class="detail"><td colspan="4"><div class="small muted">${esc(new Date(sv.d).toLocaleString('ja-JP'))}</div><div class="num small" style="white-space:pre-line;margin:4px 0">${esc(sv.s||'')}</div><div class="row"><button data-rp="0">OK</button><button data-rp="2000">+2</button><button data-rp="-1">DNF</button><button data-rp="del">削除</button></div></td></tr>`}
-  $('#solveList').innerHTML=n?`<table><thead><tr>${[['n','#'],['t','タイム'],['a5','ao5'],['a12','ao12']].map(([k,l])=>`<th class="srt" data-sort="${k}" title="${k==='n'?'新しい順に戻す':'押すと速い順（もう一度で元の順）'}"${LSORT===k?' aria-sort="ascending"':''}>${l}${LSORT===k?' ▲':''}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`+(n>LSHOW?`<div class="row" style="justify-content:center;margin:8px 0"><button id="lsMore">もっと見る（${n-LSHOW}件）</button></div>`:''):`<div class="empty">まだ記録がありません。<br>スペースキーで計測を始めましょう。<br><button style="margin-top:10px" onclick="setTab('move')">csTimer の記録を移す</button></div>`;
+    if(openRow===i)rows+=`<tr class="detail"><td colspan="4"><div class="small muted">${esc(new Date(sv.d).toLocaleString('ja-JP'))}</div><div class="num small" style="white-space:pre-line;margin:4px 0">${esc(sv.s||'')}</div>${sv.m?`<div class="small fmsol" style="margin:4px 0"><span class="muted">解答：</span>${esc(sv.m)}</div>`:''}${sv.u?`<div class="small muted">かかった時間 ${fmtClock(sv.u)}</div>`:''}<div class="row"><button data-rp="0">OK</button><button data-rp="2000">+2</button><button data-rp="-1">DNF</button><button data-rp="del">削除</button></div></td></tr>`}
+  $('#solveList').innerHTML=n?`<table><thead><tr>${[['n','#'],['t','タイム'],['a5','ao5'],['a12','ao12']].map(([k,l])=>`<th class="srt" data-sort="${k}" title="${k==='n'?'新しい順に戻す':'押すと速い順（もう一度で元の順）'}"${LSORT===k?' aria-sort="ascending"':''}>${l}${LSORT===k?' ▲':''}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`+(n>LSHOW?`<div class="row" style="justify-content:center;margin:8px 0"><button id="lsMore">もっと見る（${n-LSHOW}件）</button></div>`:''):(FMV?`<div class="empty">まだ記録がありません。<br>スクランブルを見て解答を考え、下の欄に入れて「提出」を押しましょう。</div>`:`<div class="empty">まだ記録がありません。<br>スペースキーで計測を始めましょう。<br><button style="margin-top:10px" onclick="setTab('move')">csTimer の記録を移す</button></div>`);
   renderNext(ts,cur(r5));
   $('#optInsp').checked=!!evOpt('inspect');$('#optHide').checked=!!evOpt('hide');$('#optHold').value=String(evOpt('hold'));
   $('#optDiag').checked=evOpt('diag')!==false;$('#optInput').value=evOpt('input')||'touch';$('#optEvName').textContent=eventById(DB.ev).name;applyMode();applyRankColors();mainT.render()}
@@ -1510,8 +1583,8 @@ function lineChart(cv,series,o){const{c,w,h}=setupCanvas(cv,o.h||260),L=50,R=12,
     if(s.dots){c.globalAlpha=s.alpha||1;const r=s.r||2,many=s.pts.length>800;if(many)c.beginPath();s.pts.forEach(([x,y])=>{if(!isFinite(y))return;if(many){c.rect(X(x)-r*.8,Y(y)-r*.8,r*1.6,r*1.6);return}c.beginPath();c.arc(X(x),Y(y),r,0,7);c.fill()});if(many)c.fill();c.globalAlpha=1}
     if(s.line){c.beginPath();let on=false;thin(s.pts,X,w).forEach(([x,y])=>{if(!isFinite(y)||y==null){on=false;return}on?c.lineTo(X(x),Y(y)):c.moveTo(X(x),Y(y));on=true});c.stroke();
       const lp=[...s.pts].reverse().find(p=>isFinite(p[1]));if(lp){c.beginPath();c.arc(X(lp[0]),Y(lp[1]),3.5,0,7);c.fill()}}})}
-function histogram(cv,ts,mark){const{c,w,h}=setupCanvas(cv,220),L=34,R=10,T=10,B=26;c.clearRect(0,0,w,h);const ok=ts.filter(isFinite).sort((a,b)=>a-b);if(ok.length<2)return;
-  const lo=ok[0],hi=ok[Math.floor(ok.length*.98)],st=Math.max(10,niceStep(hi-lo,14)),start=Math.floor(lo/st)*st,nb=Math.ceil((hi-start)/st)+1,bins=new Array(nb).fill(0);
+function histogram(cv,ts,mark,minStep=10){const{c,w,h}=setupCanvas(cv,220),L=34,R=10,T=10,B=26;c.clearRect(0,0,w,h);const ok=ts.filter(isFinite).sort((a,b)=>a-b);if(ok.length<2)return;
+  const lo=ok[0],hi=ok[Math.floor(ok.length*.98)],st=Math.max(minStep,niceStep(hi-lo,14)),start=Math.floor(lo/st)*st,nb=Math.ceil((hi-start)/st)+1,bins=new Array(nb).fill(0);
   ok.forEach(v=>{const k=Math.min(nb-1,Math.floor((v-start)/st));bins[k]++});const mx=Math.max(...bins),bw=(w-L-R)/nb;
   c.font='11px '+cssv('--f-mono');c.fillStyle=cssv('--muted');c.strokeStyle=cssv('--line');
   c.textAlign='right';[0,.5,1].forEach(f=>{const y=T+(1-f)*(h-T-B);c.beginPath();c.moveTo(L,y);c.lineTo(w-R,y);c.stroke();c.fillText(Math.round(mx*f),L-4,y+4)});
@@ -1522,7 +1595,7 @@ function histogram(cv,ts,mark){const{c,w,h}=setupCanvas(cv,220),L=34,R=10,T=10,B
 /* ================= stats tab ================= */
 let chartMode='solve';
 const COND={W:5,K:5,X:15};
-function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(eff),n=ts.length;
+function renderStats(){fmv();const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(eff),n=ts.length;
   $('#stTitle').textContent=ev.name+' の統計';$('#stSess').textContent='セッション：'+s.name+'（上の「種目」とタイマー画面のセッションで切り替え）';
   const body=$('#stBody');
   const battleHtml=battleTable();
@@ -1534,7 +1607,7 @@ function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(
   <div class="card"><div class="tiles">
     <div class="tile"><span>回数</span><b>${n}</b></div><div class="tile"><span>ベスト</span><b>${fmt(bestOf(ts))}</b></div>
     <div class="tile"><span>平均（DNF除く）</span><b>${fmt(b.mean)}</b></div><div class="tile"><span>中央値</span><b>${fmt(b.med)}</b></div>
-    <div class="tile"><span>ばらつき（標準偏差）</span><b>${b.sd==null?'–':(b.sd/1000).toFixed(2)+'s'}</b></div><div class="tile"><span>DNF率</span><b>${(dnf/n*100).toFixed(1)}%</b></div>
+    <div class="tile"><span>ばらつき（標準偏差）</span><b>${b.sd==null?'–':(b.sd/1000).toFixed(2)+(FMV?'手':'s')}</b></div><div class="tile"><span>DNF率</span><b>${(dnf/n*100).toFixed(1)}%</b></div>
     <div class="tile" title="この種目の全セッションで、いちばん多く出たタイム（DNF除く・同数なら速いほう）"><span>最頻値（この種目全体）</span><b>${mo.v.length?fmt(mo.v[0]):'–'}</b><span>${mo.c>=2?mo.c+'回出た'+(mo.v.length>1?'（同数がほかに '+(mo.v.length-1)+' 件）':''):'同じタイムはまだありません'}</span></div>
   </div></div>
   <div class="card"><h2>${ti.title} <span class="muted small" style="font-weight:400">（この種目の全セッション）</span></h2>${recCtl(ti)}<div class="tiles">
@@ -1562,7 +1635,7 @@ function renderStats(){const ev=eventById(DB.ev),s=curSession(),ts=s.solves.map(
   <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">N秒未満の回数（日ごと）</h2><label class="small"><input type="number" id="subIn" min="0.01" step="0.01" value="${subOf(DB.ev)}"> 秒未満</label></div>
     <p class="muted small" style="margin:4px 0 8px">この種目の全セッションを日ごとに数えています（DNF は数えません）。秒数は種目ごとに覚えます。</p>
     <canvas id="cvSub"></canvas><div class="tbl" style="max-height:260px;overflow:auto;margin-top:8px" id="subTbl"></div></div>`+battleHtml;
-  renderCond(ts,s);drawGrowth(ts,s);histogram($('#cvHist'),ts,COND.X*1000);renderSub();
+  renderCond(ts,s);drawGrowth(ts,s);histogram($('#cvHist'),ts,FMV?null:COND.X*1000,FMV?1000:10);renderSub();
   const days=groupDays(s);$('#dayTbl').innerHTML=`<table><thead><tr><th>日付</th><th>回数</th><th>平均</th><th>ベスト</th><th>ベストao5</th></tr></thead><tbody>${days.slice().reverse().map(d=>`<tr><td class="t">${d.k}</td><td>${d.n}</td><td>${fmt(d.mean)}</td><td>${fmt(d.best)}</td><td>${fmt(d.ao5)}</td></tr>`).join('')}</tbody></table>`}
 function groupDays(s){const m=new Map();s.solves.forEach(v=>{const k=dayKey(v.d);if(!m.has(k))m.set(k,[]);m.get(k).push(eff(v))});
   return[...m].sort((a,b)=>a[0]<b[0]?-1:1).map(([k,ts])=>({k,n:ts.length,mean:basic(ts).mean,best:bestOf(ts),ao5:bestOf(rolling(ts,5))}))}
@@ -1596,8 +1669,8 @@ $('#stBody').addEventListener('click',e=>{if(e.target.closest('#avAdd')){addAvg(
 $('#stBody').addEventListener('keydown',e=>{if(e.target.id==='avAddN'&&e.key==='Enter'){e.preventDefault();addAvg()}});
 $('#stBody').addEventListener('change',e=>{if(e.target.id!=='subIn')return;const v=parseFloat(e.target.value);if(!(v>0))return;setSub(v)});
 $('#stBody').addEventListener('input',e=>{if(!['cW','cK','cX'].includes(e.target.id))return;const v=parseFloat(e.target.value);if(!(v>0))return;COND[e.target.id.slice(1)]=v;
-  const s=curSession(),ts=s.solves.map(eff);renderCond(ts,s);histogram($('#cvHist'),ts,COND.X*1000)});
-addEventListener('resize',()=>{if(TAB==='stats'){const s=curSession(),ts=s.solves.map(eff);if(ts.length){drawGrowth(ts,s);histogram($('#cvHist'),ts,COND.X*1000);renderSub()}}});
+  const s=curSession(),ts=s.solves.map(eff);renderCond(ts,s);histogram($('#cvHist'),ts,FMV?null:COND.X*1000,FMV?1000:10)});
+addEventListener('resize',()=>{if(TAB==='stats'){const s=curSession(),ts=s.solves.map(eff);if(ts.length){drawGrowth(ts,s);histogram($('#cvHist'),ts,FMV?null:COND.X*1000,FMV?1000:10);renderSub()}}});
 
 /* battle records: {k,d,ev,evId,mode,g,i,s,a,b}; a/b = {n: name, t: result in ms (-1 = DNF), r/p: raw time and penalty
    (records from before 2026-12 have only t), add: {sid,d} once that player's time was copied into session sid as solve d}.
@@ -1958,13 +2031,15 @@ function addSess(s){if(!s.solves.length)return 0;const ex=DB.sessions.find(x=>x.
 function mergeInto(ev,sv){const have=new Set();DB.sessions.forEach(x=>{if(x.ev===ev)x.solves.forEach(v=>have.add(v.d+':'+v.t))});
   const add=sv.filter(v=>!have.has(v.d+':'+v.t));if(!add.length)return 0;
   const prev=DB.ev;DB.ev=ev;const s=curSession();DB.ev=prev;s.solves=s.solves.concat(add).sort((a,b)=>a.d-b.d);return add.length}
-const cleanSolves=a=>(a||[]).filter(v=>v&&typeof v.t==='number').map(v=>({t:v.t,p:v.p===-1||v.p===2000?v.p:0,s:String(v.s||''),d:+v.d||Date.now()}));
+const cleanSolves=a=>(a||[]).filter(v=>v&&typeof v.t==='number').map(v=>Object.assign({t:v.t,p:v.p===-1||v.p===2000?v.p:0,s:String(v.s||''),d:+v.d||Date.now()},fmX(v)));
+// the FMC solution and time used, when a solve has them
+function fmX(v){const x={};if(typeof v.m==='string'&&v.m)x.m=v.m.slice(0,800);if(v.u>0)x.u=Math.round(+v.u);return x}
 function mergeBackup(o){let ns=0,nv=0,sk=0;(o.custom||[]).forEach(c=>{const d=cleanDef(c);if(d&&!DB.custom.some(x=>x.id===d.id))DB.custom.push(d)});
   (o.sessions||[]).forEach(s=>{if(!s||!Array.isArray(s.solves))return;const sv=cleanSolves(s.solves);
     const k=addSess({id:typeof s.id==='string'&&s.id?s.id.slice(0,40):uid(),ev:String(s.ev||'333'),name:String(s.name||'読み込み').slice(0,40),solves:sv});if(k){ns++;nv+=k}else if(sv.length)sk++});
   (o.battles||[]).forEach(b=>{if(b&&b.k&&b.a&&b.b&&!DB.battles.some(x=>x.k===b.k))DB.battles.push(b)});return{ns,nv,sk}}
 $('#exCsv').addEventListener('click',()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';let out='event,session,no,time_ms,penalty,result,scramble,date\n';
-  DB.sessions.forEach(s=>{const en=eventById(s.ev).name;s.solves.forEach((v,i)=>{out+=[q(en),q(s.name),i+1,v.t,v.p===-1?'DNF':v.p?'+2':'',q(fmtSolve(v)),q((v.s||'').replace(/\n/g,' ')),q(new Date(v.d).toISOString())].join(',')+'\n'})});offerFile('cubelab-'+dayKey(Date.now())+'.csv',out)});
+  DB.sessions.forEach(s=>{const en=eventById(s.ev).name;FMV=!!eventById(s.ev).fmc;s.solves.forEach((v,i)=>{out+=[q(en),q(s.name),i+1,v.t,v.p===-1?'DNF':v.p?'+2':'',q(fmtSolve(v)),q((v.s||'').replace(/\n/g,' ')),q(new Date(v.d).toISOString())].join(',')+'\n'})});fmv();offerFile('cubelab-'+dayKey(Date.now())+'.csv',out)});
 $('#exCopy').addEventListener('click',()=>{const t=$('#exText');navigator.clipboard.writeText(t.value).then(()=>toast('コピーしました')).catch(()=>{t.select();toast('選択しました。Ctrl+C でコピーしてください')})});
 const CST={'333':'333','222so':'222','444wca':'444','555wca':'555','666wca':'666','777wca':'777','pyrso':'pyra','mgmp':'mega','skbso':'skewb','sqrs':'sq1','clkwca':'clock','333oh':'333oh','333ni':'333bf','fto':'fto'};
 const CST_REV={};Object.entries(CST).forEach(([k,v])=>{if(!(v in CST_REV))CST_REV[v]=k});
@@ -2121,7 +2196,7 @@ function onData(d){const dl=delSet();let nAdd=0,ch=0;
     const inc=(Array.isArray(r.solves)?r.solves:[]).filter(v=>v&&typeof v.t==='number'&&typeof v.d==='number'&&!dl.has(r.id+'|'+skey(v)));if(!inc.length)return;
     let s=DB.sessions.find(x=>x.id===r.id);if(!s){s={id:r.id.slice(0,40),ev:String(r.ev||'333').slice(0,24),name:String(r.name||'セッション').slice(0,40),solves:[]};DB.sessions.push(s);ch++}
     const have=new Map(s.solves.map(v=>[skey(v),v])),add=[];
-    inc.forEach(v=>{const c={t:v.t,p:v.p===-1||v.p===2000?v.p:0,s:String(v.s||''),d:v.d};if(v.e>0)c.e=+v.e;const o=have.get(skey(c));
+    inc.forEach(v=>{const c=Object.assign({t:v.t,p:v.p===-1||v.p===2000?v.p:0,s:String(v.s||''),d:v.d},fmX(v));if(v.e>0)c.e=+v.e;const o=have.get(skey(c));
       if(!o){add.push(c);have.set(skey(c),c);nAdd++}else if((c.e||0)>(o.e||0)){if(o.p!==c.p)ch++;o.p=c.p;o.e=c.e}});
     if(add.length)s.solves=s.solves.concat(add).sort((a,b)=>a.d-b.d)});
   if(Array.isArray(d.bt))d.bt.forEach(b=>{if(!b||typeof b.k!=='string'||!b.a||!b.b)return;const i=DB.battles.findIndex(x=>x.k===b.k);
