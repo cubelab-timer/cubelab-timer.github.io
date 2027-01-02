@@ -20,6 +20,7 @@
   <h2>2. External services the site contacts</h2>
   <ul>
     <li><b>WCA public API</b>: only when you press “Fetch from WCA” on the WCA tab, the WCA ID you entered is sent to the World Cube Association's servers to receive public results.</li>
+    <li><b>PeerJS (online battles, keeping 2 devices in sync)</b>: only when you use them, a connection ID (a random string) is sent to the PeerJS connection server so the devices can find each other. Times and records go encrypted directly between the devices (through a relay server, still encrypted, when a direct link is not possible) and are never stored on a server. The library is loaded from cdnjs.</li>
     <li><b>Google Fonts</b>: fonts are loaded from Google's servers to display text.</li>
   </ul>
 
