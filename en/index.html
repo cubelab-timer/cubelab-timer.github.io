@@ -187,6 +187,8 @@ body.fsOn{overflow:hidden}
 .peer{display:flex;gap:8px;align-items:center;padding:4px 0}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .dot.on{background:var(--good)} .dot.solving{background:var(--warn)}
+.sycode{font-size:40px;font-weight:800;letter-spacing:.08em;margin:6px 0 10px}
+.syst{display:flex;gap:8px;align-items:center;margin:0 0 6px}
 .note{background:var(--surface2);border-radius:10px;padding:10px 12px;color:var(--muted);font-size:13px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:13px;z-index:20}
 textarea{width:100%;min-height:140px;font-family:var(--f-mono);font-size:12px;background:var(--surface2);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;box-sizing:border-box}
@@ -430,6 +432,12 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
       <h2>Storage status</h2>
       <div class="tiles" id="mvTiles"></div>
       <p class="muted small" style="margin:10px 0 0">Your records are saved only in this browser. Clearing browsing data, private/incognito mode, or another browser or device will not show them, so export a backup now and then.</p>
+    </div>
+    <div class="card" id="syCard">
+      <h2>Keep 2 devices in sync</h2>
+      <p class="muted small" style="margin-top:0">For using two devices, such as an iPhone and an iPad. Pair them once with a number; after that, while the timer is open on both, new solves, deleted solves and +2/DNF changes go to the other device automatically. Anything done while one of them was closed is synced the next time both are open.</p>
+      <div id="syBox"></div>
+      <p class="muted small" style="margin:10px 0 0">Records go encrypted straight between the two devices and are never stored on a server. Safari and the Home Screen app keep separate records, so pair the ones you actually use.</p>
     </div>
     <div class="card dropzone" id="cstCard">
       <h2>Move your records from csTimer (3 steps)</h2>
@@ -1047,7 +1055,7 @@ async function flush(){writing=true;
       try{const prev=STORE.mode==='idb'?(totalSolves()?JSON.stringify(DB):null):await getRaw(KEY);if(prev&&prev.includes('"solves":[{')){const s=JSON.stringify({at:Date.now(),db:prev});
         try{await putRaw(SNAP,s);STORE.snap=s}catch(e){try{localStorage.removeItem(SNAP)}catch(x){}STORE.snap=null}}}catch(e){}}
     try{await syncOthers();const r=STORE.rev+1;if(STORE.mode==='idb')await writeV2(r);else{await putRaw(KEY,JSON.stringify(DB));await putRaw(REV,String(r))}
-      STORE.rev=r;saveWarned=false;if(BC)try{BC.postMessage(r)}catch(x){}}
+      STORE.rev=r;saveWarned=false;syncSaved();if(BC)try{BC.postMessage(r)}catch(x){}}
     catch(e){
       // out of room in localStorage: give up the snapshot so the records themselves fit
       if(STORE.mode==='ls'&&STORE.snap!==null){try{localStorage.removeItem(SNAP)}catch(x){}STORE.snap=null;dirty=true;continue}
@@ -1225,7 +1233,7 @@ function fitMega(el){const longest=Math.max(...el.textContent.split('\n').map(l=
   el.style.fontSize=Math.min(19,Math.max(9,Math.floor(w/(longest*.61))))+'px'}
 addEventListener('resize',()=>$$('.scr.mega').forEach(fitMega));
 function renderScr(){const ev=eventById(DB.ev);setScrText($('#scr'),scrText(curScr,curPend),ev);$('#scrLab').textContent=curPend?'':LABELS[curLab]||'';$('#diag').innerHTML=curScr?diagram(ev,curScr):''}
-function setPen(sess,i,v){if(v==='del'){sess.solves.splice(i,1)}else sess.solves[i].p=+v;save();openRow=-1;renderMain();mainT.render()}
+function setPen(sess,i,v){if(v==='del'){markDel(sess.id,sess.solves[i]);sess.solves.splice(i,1)}else{if(sess.solves[i].p!==+v)markEdit(sess.solves[i]);sess.solves[i].p=+v}save();openRow=-1;renderMain();mainT.render()}
 $('#lastBar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=curSession();if(!s.solves.length)return;setPen(s,s.solves.length-1,b.dataset.pen)});
 ['optInsp','optHide'].forEach(id=>$('#'+id).addEventListener('change',e=>setEvOpt(id==='optInsp'?'inspect':'hide',e.target.checked)));
 $('#optHold').addEventListener('change',e=>setEvOpt('hold',+e.target.value));
@@ -1300,7 +1308,7 @@ $('#sessEditBtn').addEventListener('click',()=>{$('#sessEdit').hidden=!$('#sessE
 $('#sessSave').addEventListener('click',()=>{const v=$('#sessName').value.trim();if(v){curSession().name=v;save();renderSessions();toast('Name saved')}});
 let delArm=false;
 $('#sessDel').addEventListener('click',()=>{if(!delArm){delArm=true;$('#sessDel').textContent='Press again to delete';return}
-  const s=curSession();DB.sessions=DB.sessions.filter(x=>x.id!==s.id);delete DB.cur[DB.ev];save();delArm=false;$('#sessEdit').hidden=true;$('#sessDel').textContent='Delete';renderMain();toast('Session deleted')});
+  const s=curSession();markDel(s.id,null);DB.sessions=DB.sessions.filter(x=>x.id!==s.id);delete DB.cur[DB.ev];save();delArm=false;$('#sessEdit').hidden=true;$('#sessDel').textContent='Delete';renderMain();toast('Session deleted')});
 
 /* BPA / WPA: what the next solve can make of the ao5 formed with the last 4 solves */
 function nextAo5(ts){if(ts.length<4)return null;const w=ts.slice(-4).sort((a,b)=>a-b);return{bpa:(w[0]+w[1]+w[2])/3,wpa:(w[1]+w[2]+w[3])/3,mid:w[1]+w[2]}}
@@ -1506,7 +1514,7 @@ const bEv=b=>b.evId&&(BMAP[b.evId]||DB.custom.some(c=>c.id===b.evId))?b.evId:((B
 const bSolve=x=>{if(!x||!x.add)return null;const s=DB.sessions.find(v=>v.id===x.add.sid);return s&&s.solves.find(v=>v.d===x.add.d)||null};
 const bTxt=x=>x.t==null?'…':x.t<0?'DNF':fmt(x.t)+(x.p>0?'+':'');
 // a changed result also changes the copy in the session, if there is one
-function bSync(b){['a','b'].forEach(k=>{const v=bSolve(b[k]),x=b[k];if(!v)return;if(x.r!=null){v.t=x.r;v.p=x.p}else if(x.t<0)v.p=-1})}
+function bSync(b){['a','b'].forEach(k=>{const v=bSolve(b[k]),x=b[k];if(!v)return;const op=v.p;if(x.r!=null){v.t=x.r;v.p=x.p}else if(x.t<0)v.p=-1;if(v.p!==op)markEdit(v)})}
 function upsertBattle(rec){const i=DB.battles.findIndex(b=>b.k===rec.k);if(i>=0){const o=DB.battles[i];if(o.a.t===rec.a.t&&o.b.t===rec.b.t&&o.a.p===rec.a.p&&o.b.p===rec.b.p&&o.s===rec.s)return;
     rec.d=o.d;['a','b'].forEach(k=>{if(o[k].add)rec[k].add=o[k].add});DB.battles[i]=rec;bSync(rec)}else DB.battles.push(rec);save()}
 // records of a room you are still in follow the room screen, which would overwrite a change made here
@@ -1523,7 +1531,7 @@ function bAdd(g,k){const list=bList(g),evId=list.length&&bEv(list[0]);if(!evId){
   let n=0;list.forEach(b=>{const x=b[k];if(x.t==null||bSolve(x))return;let d=b.d;while(s.solves.some(v=>v.d===d))d++;
     s.solves.push(x.r!=null?{t:x.r,p:x.p,s:b.s||'',d}:{t:Math.max(0,x.t),p:x.t<0?-1:0,s:b.s||'',d});x.add={sid:s.id,d};n++});
   save();toast(n+' solves added to “'+s.name+'”')}
-function bRemove(g,k){let n=0;bList(g).forEach(b=>{const x=b[k],v=bSolve(x);if(v){const s=DB.sessions.find(z=>z.id===x.add.sid);s.solves.splice(s.solves.indexOf(v),1);n++}delete x.add});
+function bRemove(g,k){let n=0;bList(g).forEach(b=>{const x=b[k],v=bSolve(x);if(v){const s=DB.sessions.find(z=>z.id===x.add.sid);markDel(s.id,v);s.solves.splice(s.solves.indexOf(v),1);n++}delete x.add});
   save();toast(n+' solves removed from the session')}
 let BOPEN=null,BROW=null;
 const fmtDT=d=>{const x=new Date(d),z=v=>String(v).padStart(2,'0');return x.getFullYear()+'/'+(x.getMonth()+1)+'/'+x.getDate()+' '+z(x.getHours())+':'+z(x.getMinutes())};
@@ -1811,7 +1819,7 @@ function renderBk(){const n=totalSolves(),fresh=n-DB.meta.exportedCount,days=DB.
   if(due)el.innerHTML=`${DB.meta.lastExport?'New solves since your last backup:':'You have not exported a backup yet. Unsaved solves:'} <b class="num">${fresh}</b>${DB.meta.lastExport?'':''}<br><button id="bkNow" class="pri" style="margin-top:6px">Export now</button> <button id="bkHow" class="ghost" style="margin-top:6px">Learn more</button>`}
 $('#bkNote').addEventListener('click',e=>{if(e.target.id==='bkNow')exportBackup();if(e.target.id==='bkHow')setTab('move')});
 function readSnap(){try{const o=JSON.parse(STORE.snap||'null');const db=o&&JSON.parse(o.db);return db&&Array.isArray(db.sessions)?{at:o.at,db}:null}catch(e){return null}}
-function renderMove(){const n=totalSolves(),sn=readSnap();
+function renderMove(){renderSync();const n=totalSolves(),sn=readSnap();
   $('#mvTiles').innerHTML=`<div class="tile"><span>Saved solves</span><b>${n}</b></div><div class="tile"><span>Sessions</span><b>${DB.sessions.filter(s=>s.solves.length).length}</b></div>`+
     `<div class="tile"><span>Last backup</span><b style="font-size:15px">${DB.meta.lastExport?esc(new Date(DB.meta.lastExport).toLocaleDateString('en-US')):'never'}</b></div>`+
     `<div class="tile"><span>Browser cleanup</span><b style="font-size:15px">${STORE.persisted?'protected':'up to the browser'}</b></div>`;
@@ -1922,7 +1930,160 @@ if(window===window.top&&/\b(Line|FBAN|FBAV|Instagram)\//i.test(navigator.userAge
   n.innerHTML=`You are in an in-app browser, where records can be lost. Please<a href="${esc(u.href)}" target="_blank" rel="noopener">open this page in your regular browser</a>.`;n.hidden=false}
 c3init();
 cap('room').then(r=>{if(!r)$('#onVia').textContent=' (On this page, browsers connect directly to each other; no sign-in needed.)'});
-loadStore().then(()=>{LB.ev=DB.ev;lbNewRound();fillEventSelects();nextMain();renderMain();if(TAB!=='timer')setTab(TAB);askPersist()});
+/* ================= 2 devices (e.g. iPhone + iPad) keep the same records =================
+   Pair once: one device shows a one-time 6-digit number (10 minutes), the other types it in, and the showing device is asked
+   to accept. It then sends a random secret key over the encrypted WebRTC link. From then on, whenever both devices have the
+   timer open, they find each other through the free PeerJS cloud server by ids made from that key (nobody else can work them
+   out), each proves it knows the key before anything is sent, and the records are kept the same both ways. Nothing is stored
+   on a server. Deleted solves/sessions travel as DB.sync.dels, a changed +2/DNF carries the time of the change in solve.e. */
+const SY={peer:null,conn:null,ok:false,pair:null,timer:0,pt:0,mt:0,q:[],busy:false,last:0,tries:0,st:'',msg:'',them:''};
+const hexOf=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const sha=async s=>hexOf(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
+const rndHex=n=>hexOf(crypto.getRandomValues(new Uint8Array(n)));
+const devName=()=>{const u=navigator.userAgent;return/iPad/.test(u)||/Macintosh/.test(u)&&navigator.maxTouchPoints>1?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'other device'};
+const paired=()=>!!(DB.sync&&typeof DB.sync.key==='string'&&DB.sync.key);
+const skey=v=>v.d+':'+v.t;
+const DELDAYS=180;
+function markDel(sid,v){if(!paired())return;(DB.sync.dels=Array.isArray(DB.sync.dels)?DB.sync.dels:[]).push({s:sid,k:v?skey(v):'*',a:Date.now()})}
+function markEdit(v){if(v)v.e=Date.now()}
+function delSet(){const m=new Set();(DB.sync&&DB.sync.dels||[]).forEach(x=>m.add(x.s+'|'+x.k));return m}
+function pruneDels(){if(!paired())return;const lim=Date.now()-DELDAYS*864e5;DB.sync.dels=(DB.sync.dels||[]).filter(x=>x&&x.a>lim)}
+function strHash(s){let h=0;for(let i=0;i<s.length;i++)h=Math.imul(h,31)+s.charCodeAt(i)|0;return h}
+const bHash=()=>strHash(DB.battles.map(b=>b.k+'@'+b.d+'@'+JSON.stringify([b.a,b.b])).sort().join('\n'));
+function chunkHashes(s){const h=[],a=s.solves;for(let i=0;i<a.length;i+=CHUNK)h.push(chunkSum(a,i,Math.min(a.length,i+CHUNK)));return h}
+function manifest(){pruneDels();return{t:'man',ss:DB.sessions.map(s=>({id:s.id,ev:s.ev,name:s.name,n:s.solves.length,h:chunkHashes(s)})),dels:DB.sync.dels||[],custom:DB.custom,bh:bHash()}}
+
+/* messages are JSON text; anything long goes in pieces so no browser hits its size limit */
+const PART=15000,PARTS=new Map();
+function sSend(o){const c=SY.conn;if(!c||!c.open||(!SY.ok&&o.t!=='hi'&&o.t!=='proof'))return;const s=JSON.stringify(o);
+  try{if(s.length<=PART){c.send(s);return}const id=rndHex(4),n=Math.ceil(s.length/PART);for(let i=0;i<n;i++)c.send(JSON.stringify({t:'part',id,i,n,s:s.slice(i*PART,(i+1)*PART)}))}catch(e){}}
+function sRecv(raw){let o;try{o=typeof raw==='string'?JSON.parse(raw):null}catch(e){return}if(!o||typeof o.t!=='string')return;
+  if(o.t==='part'){if(!(o.n>0&&o.n<2000&&o.i>=0&&o.i<o.n))return;let p=PARTS.get(o.id);if(!p){if(PARTS.size>20)PARTS.clear();p={n:o.n,got:0,a:[]};PARTS.set(o.id,p)}
+    if(p.a[o.i]==null){p.a[o.i]=String(o.s);p.got++}if(p.got===p.n){PARTS.delete(o.id);sRecv(p.a.join(''))}return}
+  SY.q.push(o);pump()}
+// records are only changed while the timer is not running
+async function pump(){if(SY.busy)return;if(!READY||document.body.classList.contains('running')){clearTimeout(SY.pt);SY.pt=setTimeout(pump,800);return}
+  SY.busy=true;try{while(SY.q.length){try{await handle(SY.q.shift())}catch(e){}}}finally{SY.busy=false}}
+const otherRole=()=>DB.sync.role==='a'?'b':'a';
+async function handle(o){if(!paired())return;const k=DB.sync.key;
+  if(o.t==='hi'){if(typeof o.n==='string')sSend({t:'proof',h:await sha(k+'|'+o.n+'|'+DB.sync.role)});return}
+  if(o.t==='proof'){if(o.h===await sha(k+'|'+SY.nonce+'|'+otherRole())){SY.ok=true;SY.tries=0;syStat('on');sSend(manifest())}else{try{SY.conn.close()}catch(e){}}return}
+  if(!SY.ok)return;
+  if(o.t==='man')return onMan(o);
+  if(o.t==='want')return onWant(o);
+  if(o.t==='data')return onData(o);
+  if(o.t==='unpair'){const n=DB.sync.peer;clearPair();toast(n+' unpaired this device')}}
+function syncSaved(){if(!SY.ok)return;clearTimeout(SY.mt);SY.mt=setTimeout(()=>{if(SY.ok)sSend(manifest())},600)}
+
+function applyDels(list){if(!Array.isArray(list))return 0;const have=delSet();let n=0;const lim=Date.now()-DELDAYS*864e5;
+  list.forEach(x=>{if(!x||typeof x.s!=='string'||typeof x.k!=='string'||!(x.a>lim)||have.has(x.s+'|'+x.k))return;have.add(x.s+'|'+x.k);DB.sync.dels.push({s:x.s,k:x.k,a:+x.a});
+    if(x.k==='*'){const i=DB.sessions.findIndex(s=>s.id===x.s);if(i>=0){DB.sessions.splice(i,1);Object.keys(DB.cur).forEach(e=>{if(DB.cur[e]===x.s)delete DB.cur[e]});n++}return}
+    const s=DB.sessions.find(z=>z.id===x.s);if(!s)return;const j=s.solves.findIndex(v=>skey(v)===x.k);if(j>=0){s.solves.splice(j,1);n++}});return n}
+// the joining device takes the other one's id for a session of the same event and name (both started with their own "Session 1")
+function adoptIds(m){if(DB.sync.role!=='b')return;const theirs=new Set(m.ss.map(r=>r.id)),mine=new Set(DB.sessions.map(s=>s.id)),dl=delSet();
+  m.ss.forEach(r=>{if(mine.has(r.id)||dl.has(r.id+'|*'))return;const s=DB.sessions.find(x=>!theirs.has(x.id)&&x.ev===r.ev&&x.name===r.name);if(!s)return;
+    const old=s.id;s.id=r.id;mine.delete(old);mine.add(r.id);Object.keys(DB.cur).forEach(e=>{if(DB.cur[e]===old)DB.cur[e]=r.id});
+    DB.battles.forEach(b=>['a','b'].forEach(q=>{if(b[q]&&b[q].add&&b[q].add.sid===old)b[q].add.sid=r.id}))})}
+function onMan(m){if(!Array.isArray(m.ss))return;SY.last=Date.now();let ch=applyDels(m.dels);
+  (Array.isArray(m.custom)?m.custom:[]).forEach(c=>{const d=cleanDef(c);if(d&&d.base&&!DB.custom.some(x=>x.id===d.id)){DB.custom.push(d);ch++}});
+  const n0=DB.sessions.map(s=>s.id).join();adoptIds(m);if(DB.sessions.map(s=>s.id).join()!==n0)ch++;
+  const dl=delSet(),want=[];
+  m.ss.forEach(r=>{if(!r||typeof r.id!=='string'||!Array.isArray(r.h)||dl.has(r.id+'|*'))return;const s=DB.sessions.find(x=>x.id===r.id);
+    if(!s){if(r.n>0)want.push({id:r.id,from:0});return}
+    const a=s.solves,n=a.length;let i=0;for(;i<r.h.length;i++){const j=i*CHUNK;if(j>=n||chunkSum(a,j,Math.min(n,j+CHUNK))!==r.h[i])break}
+    if(i<r.h.length)want.push({id:r.id,from:i*CHUNK})});
+  const bt=m.bh!==bHash();if(want.length||bt)sSend({t:'want',ss:want,bt});
+  if(ch)syncCommit(0);else renderSyncIf()}
+function onWant(w){const ss=(Array.isArray(w.ss)?w.ss:[]).map(x=>{const s=x&&DB.sessions.find(z=>z.id===x.id);return s?{id:s.id,ev:s.ev,name:s.name,solves:s.solves.slice(Math.max(0,x.from|0))}:null}).filter(Boolean);
+  sSend({t:'data',ss,bt:w.bt?DB.battles:null})}
+function onData(d){const dl=delSet();let nAdd=0,ch=0;
+  (Array.isArray(d.ss)?d.ss:[]).forEach(r=>{if(!r||typeof r.id!=='string'||dl.has(r.id+'|*'))return;
+    const inc=(Array.isArray(r.solves)?r.solves:[]).filter(v=>v&&typeof v.t==='number'&&typeof v.d==='number'&&!dl.has(r.id+'|'+skey(v)));if(!inc.length)return;
+    let s=DB.sessions.find(x=>x.id===r.id);if(!s){s={id:r.id.slice(0,40),ev:String(r.ev||'333').slice(0,24),name:String(r.name||'Session ').slice(0,40),solves:[]};DB.sessions.push(s);ch++}
+    const have=new Map(s.solves.map(v=>[skey(v),v])),add=[];
+    inc.forEach(v=>{const c={t:v.t,p:v.p===-1||v.p===2000?v.p:0,s:String(v.s||''),d:v.d};if(v.e>0)c.e=+v.e;const o=have.get(skey(c));
+      if(!o){add.push(c);have.set(skey(c),c);nAdd++}else if((c.e||0)>(o.e||0)){if(o.p!==c.p)ch++;o.p=c.p;o.e=c.e}});
+    if(add.length)s.solves=s.solves.concat(add).sort((a,b)=>a.d-b.d)});
+  if(Array.isArray(d.bt))d.bt.forEach(b=>{if(!b||typeof b.k!=='string'||!b.a||!b.b)return;const i=DB.battles.findIndex(x=>x.k===b.k);
+    if(i<0){DB.battles.push(b);ch++}else if((+b.d||0)>(+DB.battles[i].d||0)){DB.battles[i]=b;ch++}});
+  if(nAdd||ch)syncCommit(nAdd)}
+function syncCommit(nAdd){const ev=DB.ev;save();fillEventSelects();if(DB.ev!==ev)nextMain();renderMain();if(TAB!=='timer')setTab(TAB);
+  if(nAdd)toast(DB.sync.peer+': '+nAdd+' solves received');renderSyncIf()}
+
+/* the link: role a waits, role b calls; both come back after the app was in the background */
+async function linkStart(){if(!paired()||SY.starting)return;
+  if(SY.peer&&!SY.peer.destroyed){if(SY.peer.disconnected)try{SY.peer.reconnect()}catch(e){}else if(DB.sync.role==='b'&&!SY.ok)dial();return}
+  SY.starting=true;let Peer;try{Peer=await loadPeer()}catch(e){SY.starting=false;syStat('nolib');retry(60000);return}
+  const key=DB.sync.key,me=await sha(key+'|'+DB.sync.role),them=await sha(key+'|'+otherRole());SY.starting=false;
+  if(!paired()||DB.sync.key!==key)return;
+  const p=new Peer('cubelab-s-'+me.slice(0,32));SY.peer=p;SY.them='cubelab-s-'+them.slice(0,32);
+  p.on('open',()=>{if(SY.peer!==p)return;if(!SY.ok)syStat('wait');if(DB.sync.role==='b')dial()});
+  p.on('connection',c=>{if(SY.peer!==p||DB.sync.role!=='a'||c.peer!==SY.them){try{c.close()}catch(e){}return}useConn(c)});
+  p.on('error',e=>{if(SY.peer!==p)return;const t=e&&e.type;
+    if(t==='peer-unavailable'){if(!SY.ok)syStat('wait');return}
+    if(t==='unavailable-id'){p.destroy();SY.peer=null;syStat('tab');retry(20000);return}
+    if(t==='browser-incompatible'){syStat('nortc');return}
+    syStat('offline');retry(30000)})}
+function retry(ms){clearTimeout(SY.timer);SY.timer=setTimeout(()=>{if(document.hidden||!paired()||SY.ok)return;linkStart();if(!SY.ok)retry(Math.min(ms*2,120000))},ms)}
+function dial(){if(!SY.peer||SY.peer.destroyed||SY.peer.disconnected||SY.ok)return;useConn(SY.peer.connect(SY.them,{reliable:true}));SY.tries++;retry(SY.tries<5?15000:60000)}
+function useConn(c){if(SY.conn&&SY.conn!==c)try{SY.conn.close()}catch(e){}SY.conn=c;SY.ok=false;SY.nonce=rndHex(16);
+  const hi=()=>{if(SY.conn===c)sSend({t:'hi',n:SY.nonce})};if(c.open)hi();else c.on('open',hi);
+  c.on('data',d=>{if(SY.conn===c)sRecv(d)});
+  const gone=()=>{if(SY.conn!==c)return;SY.conn=null;SY.ok=false;SY.q.length=0;if(paired()){syStat('wait');SY.tries=0;if(DB.sync.role==='b')retry(5000)}};
+  c.on('close',gone);c.on('error',gone)}
+function linkStop(){clearTimeout(SY.timer);if(SY.conn)try{SY.conn.close()}catch(e){}SY.conn=null;SY.ok=false;if(SY.peer)try{SY.peer.destroy()}catch(e){}SY.peer=null;SY.q.length=0}
+function syStat(s){SY.st=s;renderSyncIf()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&paired()&&READY&&!SY.ok){SY.tries=0;linkStart()}});
+
+/* pairing with the one-time number */
+const pairId=async code=>'cubelab-pair-'+(await sha('cubelab-pair|'+code)).slice(0,32);
+const pjson=d=>{try{return typeof d==='string'?JSON.parse(d):null}catch(e){return null}};
+function pairEnd(msg){const P=SY.pair;SY.pair=null;if(P){clearTimeout(P.to);try{P.p.destroy()}catch(e){}}SY.msg=msg||'';renderSync()}
+function setPaired(key,role,name){DB.sync={key,role,peer:String(name||'other device').replace(/[\u0000-\u001f<>]/g,'').slice(0,20)||'other device',at:Date.now(),dels:[]};SY.st='wait';SY.msg='';save();toast(DB.sync.peer+' paired');linkStart()}
+async function pairShow(){pairEnd();let Peer;try{Peer=await loadPeer()}catch(e){SY.msg=ONERR.nolib;renderSync();return}
+  const code=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000),p=new Peer(await pairId(code)),P={p,host:true,code:'',c:null,req:''};SY.pair=P;renderSync();
+  P.to=setTimeout(()=>{if(SY.pair===P)pairEnd('The number expired (10 minutes). Press Show a number again.')},10*60000);
+  p.on('open',()=>{if(SY.pair!==P)return;P.code=code;renderSync()});
+  p.on('error',e=>{if(SY.pair!==P)return;const t=e&&e.type;if(t==='peer-unavailable')return;pairEnd(t==='unavailable-id'?'Press Show a number again.':ONERR[t]||'Could not connect ('+t+'). Please wait a moment and try again.')});
+  p.on('connection',c=>{if(SY.pair!==P||P.c){try{c.close()}catch(e){}return}P.c=c;
+    c.on('data',d=>{const o=pjson(d);if(!o||SY.pair!==P)return;
+      if(o.t==='req'){P.req=String(o.name||'other device').replace(/[\u0000-\u001f<>]/g,'').slice(0,20)||'other device';renderSync()}
+      else if(o.t==='ok'&&P.key){const key=P.key,n=P.req;pairEnd();setPaired(key,'a',n)}});
+    c.on('close',()=>{if(SY.pair===P&&P.c===c){P.c=null;P.req='';P.key='';renderSync()}})})}
+async function pairJoin(raw){const code=String(raw||'').replace(/\D/g,'');if(code.length!==6){SY.msg='Enter the 6-digit number.';renderSync();return}
+  pairEnd();let Peer;try{Peer=await loadPeer()}catch(e){SY.msg=ONERR.nolib;renderSync();return}
+  const id=await pairId(code),p=new Peer(),P={p,host:false,wait:false};SY.pair=P;renderSync();
+  P.to=setTimeout(()=>{if(SY.pair===P)pairEnd(P.wait?'Pair was not pressed on the other device. Please try again.':ONERR.timeout)},P.wait?120000:25000);
+  p.on('open',()=>{if(SY.pair!==P)return;const c=p.connect(id,{reliable:true});
+    c.on('open',()=>{if(SY.pair!==P)return;c.send(JSON.stringify({t:'req',name:devName()}));P.wait=true;clearTimeout(P.to);P.to=setTimeout(()=>{if(SY.pair===P)pairEnd('Pair was not pressed on the other device. Please try again.')},180000);renderSync()});
+    c.on('data',d=>{const o=pjson(d);if(!o||SY.pair!==P)return;
+      if(o.t==='pair'&&/^[0-9a-f]{64}$/.test(o.key)){try{c.send(JSON.stringify({t:'ok'}))}catch(e){}const key=o.key,n=o.name;SY.pair=null;clearTimeout(P.to);setPaired(key,'b',n);renderSync();setTimeout(()=>{try{p.destroy()}catch(e){}},1500)}
+      else if(o.t==='no')pairEnd('The other device declined.')});
+    c.on('close',()=>{if(SY.pair===P)pairEnd(P.wait?'The connection to the other device was lost. Please try again.':'')})});
+  p.on('error',e=>{if(SY.pair!==P)return;const t=e&&e.type;pairEnd(t==='peer-unavailable'?'That number was not found. Check the number, and that the other device is still showing it.':ONERR[t]||'Could not connect ('+t+'). Please wait a moment and try again.')})}
+function clearPair(){linkStop();delete DB.sync;SY.st='';SY.last=0;save();renderSync()}
+
+function renderSyncIf(){if(TAB==='move')renderSync()}
+function renderSync(){const b=$('#syBox');if(!b)return;const P=SY.pair;
+  if(paired()){const nm=esc(DB.sync.peer),st={on:`<span class="dot on"></span><span>${nm} is connected. Records sync automatically.</span>`,
+      offline:`<span class="dot"></span><span>Offline. Records sync automatically once you are back online.</span>`,nolib:`<span class="dot"></span><span>${esc(ONERR.nolib)}</span>`,
+      nortc:`<span class="dot"></span><span>${esc(ONERR['browser-incompatible'])}</span>`,tab:`<span class="dot"></span><span>Another tab (or window) on this device is doing the sync.</span>`}[SY.st]||
+      `<span class="dot"></span><span>${nm} is not open. Open the timer on ${nm} as well and they sync automatically.</span>`;
+    b.innerHTML=`<p class="syst">${st}</p>`+(SY.last?`<p class="muted small" style="margin:0 0 8px">Last synced: ${esc(new Date(SY.last).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}))}</p>`:'')+
+      `<button id="syOff">${SY.offArm?'Press again to unpair':'Unpair'}</button><span class="muted small" style="margin-left:8px">Unpairing does not delete records on either device.</span>`;return}
+  if(P&&P.host){b.innerHTML=P.req?`<p style="margin-top:0"><b>${esc(P.req)}</b> wants to connect. Pair it with this device?</p><div class="row"><button id="syYes" class="pri">Pair</button><button id="syNo">Decline</button></div><p class="muted small">If you do not recognize it, press Decline.</p>`:
+      `<p class="muted small" style="margin:0">Enter this number on the other device under Enter number and connect (valid for 10 minutes, once).</p><div class="sycode num">${P.code?P.code.slice(0,3)+' '+P.code.slice(3):'…'}</div><button id="syCancel">Cancel</button>`;return}
+  if(P){b.innerHTML=`<p style="margin-top:0">${P.wait?'Press Pair on the other device…':'Connecting…'}</p><button id="syCancel">Cancel</button>`;return}
+  b.innerHTML=`<div class="row"><button id="syShow" class="pri">Show a number</button></div><p class="muted small" style="margin:10px 0 4px">On the other device, enter the number here:</p>`+
+    `<div class="row"><input type="text" id="syCode" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="6-digit number" style="width:9em"><button id="syJoin">Enter number and connect</button></div>`+(SY.msg?`<p class="small" role="status">${esc(SY.msg)}</p>`:'')}
+$('#syBox').addEventListener('click',e=>{const id=e.target.id;
+  if(id==='syShow')pairShow();else if(id==='syJoin')pairJoin($('#syCode').value);else if(id==='syCancel')pairEnd();
+  else if(id==='syNo'&&SY.pair&&SY.pair.c){try{SY.pair.c.send(JSON.stringify({t:'no'}))}catch(x){}const P=SY.pair;setTimeout(()=>{if(SY.pair===P)pairEnd()},300)}
+  else if(id==='syYes'&&SY.pair&&SY.pair.c){SY.pair.key=rndHex(32);try{SY.pair.c.send(JSON.stringify({t:'pair',key:SY.pair.key,name:devName()}))}catch(x){}$('#syBox').innerHTML='<p style="margin-top:0">Connecting…</p>'}
+  else if(id==='syOff'){if(!SY.offArm){SY.offArm=true;renderSync();setTimeout(()=>{SY.offArm=false;renderSyncIf()},4000);return}SY.offArm=false;if(SY.ok)sSend({t:'unpair'});setTimeout(clearPair,300)}});
+$('#syBox').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='syCode')pairJoin(e.target.value)});
+
+loadStore().then(()=>{LB.ev=DB.ev;lbNewRound();fillEventSelects();nextMain();renderMain();if(TAB!=='timer')setTab(TAB);askPersist();if(paired())linkStart()});
 </script>
 
 </body></html>
