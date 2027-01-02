@@ -439,7 +439,7 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
           <label for="ceBase" class="celab"><span class="cestep">1</span>手順の種類</label>
           <div class="row cebase"><select id="ceBase"></select><button id="ceGear" class="gear" type="button" aria-label="練習するケースを選ぶ" title="練習するケースを選ぶ">⚙</button></div>
           <p class="muted small cedesc" id="ceDesc"></p>
-          <div class="row" id="ceNxn"><label for="ceN">サイズ N×N</label><input type="number" id="ceN" min="2" max="11" value="8"><label for="ceLen">手数</label><input type="number" id="ceLen" min="1" max="200" value="120"></div>
+          <div class="row" id="ceNxn"><label for="ceN">サイズ N×N</label><input type="number" id="ceN" min="2" max="11" value="8"><span id="ceLenW" class="row" style="gap:8px"><label for="ceLen">手数</label><input type="number" id="ceLen" min="1" max="200" value="120"></span></div>
           <label for="ceName" class="celab"><span class="cestep">2</span>名前</label>
           <input type="text" id="ceName" maxlength="30" placeholder="例 8×8、3×3 足、PLL練習">
           <div><button id="ceAdd" class="pri">追加する</button></div>
@@ -677,7 +677,8 @@ function makeMega(){
     push(w,f.n);
     for(let i=0;i<5;i++){push([v[i],x[i],w[i],y[i]],f.v3[i]);push([x[i],y[I(i+1)],w[I(i+1)],w[i]],mul(add(f.v3[i],f.v3[I(i+1)]),.5))}});
   const idx=slotIndex(slots),cache={},thr=1-1e-6,T=2*Math.PI/5;
-  const DEF={'R++':[2,-2,'x'],'R--':[2,2,'x'],'D++':[11,-2,'x'],'D--':[11,2,'x'],'U':[0,-1,'in'],"U'":[0,1,'in']};
+  const DEF={'R++':[2,-2,'x'],'R--':[2,2,'x'],'D++':[11,-2,'x'],'D--':[11,2,'x']};
+  [['U',0],['F',1],['R',2]].forEach(([f,i])=>{DEF[f]=[i,-1,'in'];DEF[f+"'"]=[i,1,'in'];DEF[f+'2']=[i,-2,'in'];DEF[f+"2'"]=[i,2,'in']});
   const perm=m=>{if(!cache[m]){const[ax,k,mode]=DEF[m];const op=N[OPP(ax)];cache[m]=makePerm(slots,idx,mode==='in'?s=>dot(s.P,N[ax])>thr:s=>dot(s.P,op)<thr,q=>rodr(q,N[ax],k*T))}return cache[m]};
   // net: two flowers
   const flower=(hub,sx,sy)=>{const out=[];[hub,...adj(hub)].forEach(fi=>{const f=F[fi];let tf=p=>p;
@@ -688,6 +689,7 @@ function makeMega(){
   const SC=44,G=14;
   return{
     solved:()=>slots.map(s=>s.f),
+    llSlots:()=>new Set(slots.map((s,i)=>i).filter(i=>dot(slots[i].P,N[0])>thr)),llEdges:()=>[2,4,6,8,10],
     apply(st,scr){for(const tok of scr.split(/\s+/)){if(DEF[tok])st=applyPerm(st,perm(tok),1)}return st},
     svg(st){let b='',ox=2;const H=Math.max(bb[0][3]-bb[0][1],bb[1][3]-bb[1][1])*SC+4;
       fl.forEach((o,k)=>{const B=bb[k];o.forEach(s=>{b+=poly(s.pts.map(p=>[(p[0]-B[0])*SC+ox,(p[1]-B[1])*SC+2]),COL[st[s.si]])});ox+=(B[2]-B[0])*SC+G});
@@ -890,8 +892,8 @@ function sqSolve(s){const Q=sqInit();let budget=2e7,lim2=0;
   q.forEach(j=>{const e=j<16?0:2;turns.push([cur[0]+3*((j&15)>>2)+e,cur[1]+3*(j&3)+e]);cur=j<16?[0,0]:[1,1]});turns.push([cur[0]-3*g[0],cur[1]-3*g[1]-1]);return turns}
 function sq1RS(rng){let s=sqSolved();
   for(let i=0;i<400;i++){const c=[];for(let x=0;x<12;x++)for(let y=0;y<12;y++){if(!x&&!y)continue;const t=sqTurn(s,x,y);if(sqCan(t))c.push(t)}s=sqSlash(c[ri(rng,c.length)])}
-  s=sqTurn(s,ri(rng,12),ri(rng,12));
-  const turns=sqSolve(s);if(!turns)return null;
+  s=sqTurn(s,ri(rng,12),ri(rng,12));return sq1Out(s)}
+function sq1Out(s){const turns=sqSolve(s);if(!turns)return null;
   // a (0,0) between two slashes means "/ /", which cancels
   for(let i=1;i<turns.length-1;i++)if(!mod(turns[i][0],12)&&!mod(turns[i][1],12)){turns.splice(i-1,3,[turns[i-1][0]+turns[i+1][0],turns[i-1][1]+turns[i+1][1]]);i=0}
   const inv=turns.slice().reverse().map(([x,y])=>[sqNorm(-x),sqNorm(-y)]),out=[];
@@ -1022,6 +1024,140 @@ const SUBS={
   mu:{name:'M と U だけの手順（ルーの最後の6辺）',auto:'L6E練習',desc:'M と U だけでできた手順です。ルー法の最後の6つの辺（L6E）を練習できます。',mv:rng=>movesScr(rng,['M','U'],20)},
 };
 function subState(sub,sel,rng){const S=SUBS[sub];let s;for(let k=0;k<20;k++){s=S.st(rng,sel);if(!cbSolved(s))break}return cbMul(cbMul(CB_Z2,s),CB_Z2)}
+/* ---- more subsets: 3×3 (more parts, BLD, FMC), 2×2, pyraminx, skewb, square-1, 4×4-7×7, megaminx ---- */
+const cbMoves=alg=>{const M={U:CB_U,R:{cp:[4,1,2,0,7,5,6,3],co:[2,0,0,1,1,0,0,2],ep:[8,1,2,3,11,5,6,7,4,9,10,0],eo:[0,0,0,0,0,0,0,0,0,0,0,0]}};let s=CBI();
+  for(const t of alg.split(' ')){const k=t[1]==="'"?3:t[1]==='2'?2:1;for(let i=0;i<k;i++)s=cbMul(s,M[t[0]])}return s};
+const CB_WV=cbMoves("R U' R'"),CB_2G=["U","U2","U'","R U R' U R U2 R'","R U2 R' U' R U' R'"].map(cbMoves);
+const ALLC=[0,1,2,3,4,5,6,7],ALLE=[0,1,2,3,4,5,6,7,8,9,10,11];
+function cbDR(rng){const a=cbRandom(rng,ALLC,[0,1,2,3,4,5,6,7],false,false),b=cbRandom(rng,[],[8,9,10,11],false,false);a.ep.splice(8,4,...b.ep.slice(8));
+  if(permPar(a.cp)!==permPar(a.ep))[a.ep[8],a.ep[9]]=[a.ep[9],a.ep[8]];return a}
+function cb2GLL(rng){let s=CBI();for(let i=0;i<40;i++)s=cbMul(s,CB_2G[ri(rng,CB_2G.length)]);return s}
+// 2×2: corners of a 3×3 with every edge solved
+function cbCorners(rng,fc,co=true,fix){const s=cbRandom(rng,fc,[],co,false);s.ep=ALLE.slice();s.eo=ALLE.map(()=>0);if(fix)fix(s);
+  const t=s.co.reduce((a,b)=>a+b,0)%3;if(t)s.co[0]=(s.co[0]+3-t)%3;
+  if(permPar(s.cp)){const f=fc.filter(k=>k<4);[s.cp[f[0]],s.cp[f[1]]]=[s.cp[f[1]],s.cp[f[0]]]}return s}
+const sw=(a,i,j)=>{[a[i],a[j]]=[a[j],a[i]]};
+async function gen222(seed,st){const s3=await c3scr(seed,st);if(s3==null)return'';const P=getPuzzle('nxn:2'),o=rsPuzzle('222'),col=o.col,ph=P.apply(P.solved(),s3);
+  // 2×2 has no centres: turn the whole cube so the corner the solver keeps still (DBL) is home, then solve with R U F
+  const slots=P.slots,cub=slots.map(s=>qkey(sub(s.q,NORM[FACES6[s.f]]))),home=new Map();slots.forEach((s,i)=>{const k=cub[i];if(!home.has(k))home.set(k,[]);home.get(k).push(i)});
+  const homeOf=new Map();for(const ids of home.values())homeOf.set(ids.map(i=>col[i]).sort().join(','),ids);
+  const ROTS=[];for(const a of['','x','x2',"x'",'z',"z'"])for(const b of['','y','y2',"y'"])ROTS.push((a+' '+b).trim());
+  for(const r of ROTS){const c=r?P.apply(ph,r):ph,dbl=home.get(cub[slots.findIndex((s,i)=>s.q[0]<0&&s.q[1]<0&&s.q[2]<0)]);
+    if(!dbl.every(i=>c[i]===col[i]))continue;const id=new Array(c.length);
+    for(const ids of home.values()){const H=homeOf.get(ids.map(i=>c[i]).sort().join(','));ids.forEach(i=>{id[i]=H.find(h=>col[h]===c[i])})}
+    const path=o.rs.search(id,14);return path&&path.length?invAlg(path).join(' '):''}
+  return''}
+// pyraminx / skewb: random walks of short move groups that leave the solved part alone, then solved with the event's own solver
+const RSSUB={};
+function rsSub(key,kind,keep,rng,min){const o=rsPuzzle(kind),n=o.col.length;let G=RSSUB[key];
+  if(!G){const K=keep(o),seen=new Set();G=RSSUB[key]=[];
+    const D=kind==='skewb'?8:7,dfs=(s,d,ax)=>{if(G.length>=150)return;if(d<D)for(const m of o.moves){if(m.ax===ax)continue;const t=pApply(s,m.p);
+      if(K.every(j=>t[j]===j)&&!t.every((v,j)=>v===j)){const k=t.join(',');if(!seen.has(k)){seen.add(k);G.push(t)}}dfs(t,d+1,m.ax)}};
+    dfs([...Array(n).keys()],0,null)}
+  if(!G.length)return'';for(let tries=0;tries<10;tries++){let s=[...Array(n).keys()];for(let i=0;i<80;i++)s=pApply(s,G[ri(rng,G.length)]);
+    if(s.every((v,j)=>o.col[v]===o.col[j]))continue;const path=o.rs.search(s,14);if(path&&path.length>=(min||2))return invAlg(path).join(' ')}return''}
+function pyraKeep(part){return o=>{const P=getPuzzle('pyra'),sl=P.slots,V=Object.values(P.V),type=sl.map(s=>{const mx=Math.max(...V.map(v=>dot(s.q,v)));return mx>.55?'t':mx>.33?'c':'e'});
+  const bottom=sl.map((s,i)=>i).filter(i=>sl[i].f===3&&type[i]!=='t');
+  if(part==='layer'){const e=bottom.filter(i=>type[i]==='e');return[...bottom,...e.map(i=>partner(sl,type,i))]}
+  const c=sl.map((s,i)=>i).filter(i=>type[i]==='c'),e=bottom.filter(i=>type[i]==='e').slice(0,2);return[...c,...e,...e.map(i=>partner(sl,type,i))]}}
+function partner(sl,type,i){let b=-1,bd=1e9;sl.forEach((s,j)=>{if(j===i||type[j]!=='e'||s.f===sl[i].f)return;const d=Math.hypot(...sub(s.q,sl[i].q));if(d<bd){bd=d;b=j}});return b}
+function skewbL5C(rng){const o=rsPuzzle('skewb'),sl=getPuzzle('skewb').slots,C=[0,1,2,3,4,5].map(f=>sl.findIndex(s=>!s.k&&s.f===f)),F=[0,1,2,4,5];
+  for(let t=0;t<20;t++){const p=shuf(F.slice(),rng);if(permPar(F.map(f=>F.indexOf(p[F.indexOf(f)])))||p.every((v,i)=>v===F[i]))continue;const s=[...Array(sl.length).keys()];F.forEach((f,i)=>s[C[f]]=C[p[i]]);
+    const path=o.rs.search(s,14);if(path&&path.length)return invAlg(path).join(' ')}return''}
+function skewbKeep(part){return o=>{const sl=getPuzzle('skewb').slots,D=sl.findIndex(s=>!s.k&&s.f===3);
+  return[D,...sl.map((s,i)=>i).filter(i=>sl[i].k&&(part==='l5c'||sl[i].q[1]<0))]}}
+// square-1: a state in cube shape (or with both layers' colours already apart) made directly, then solved
+function sqShapeState(rng,pbl){const s=sqSolved(),T=[1,3,5,7],B=[9,11,13,15],TE=[0,2,4,6],BE=[8,10,12,14];
+  let c=[...T,...B],e=[...TE,...BE];if(pbl){c=[...shuf(T.slice(),rng),...shuf(B.slice(),rng)];e=[...shuf(TE.slice(),rng),...shuf(BE.slice(),rng)]}else{shuf(c,rng);shuf(e,rng)}
+  for(let L=0;L<2;L++)for(let k=0;k<4;k++){const b=L*12+k*3;s[b]=e[L*4+k];s[b+1]=s[b+2]=c[L*4+k]}s[24]=ri(rng,2);return sqTurn(s,ri(rng,4)*3,ri(rng,4)*3)}
+async function sqSub(rng,pbl){await new Promise(r=>setTimeout(r,30));for(let k=0;k<5;k++){const s=sqShapeState(rng,pbl),o=sq1Out(s);if(o)return o}return''}
+// 4×4-7×7: piece groups found by trying short move groups on the event's own model and keeping the ones that leave the right stickers alone
+const BIG={};
+function bigInfo(N){if(BIG[N])return BIG[N];const P=getPuzzle('nxn:'+N),sl=P.slots,n=sl.length,B=N-1;
+  const kind=sl.map(s=>{const a=s.r===0||s.r===B,b=s.c===0||s.c===B;return a&&b?'c':a||b?'e':'x'});
+  const centers=sl.map((s,i)=>i).filter(i=>kind[i]==='x'),borders=[];
+  for(let f=0;f<6;f++)for(const side of['t','b','l','r']){const g=sl.map((s,i)=>i).filter(i=>{const s=sl[i];if(s.f!==f||kind[i]!=='e')return false;
+    return side==='t'?s.r===0:side==='b'?s.r===B:side==='l'?s.c===0:s.c===B});g.key=sl[g[0]].q.map(v=>Math.abs(v)>=N-1.01?Math.sign(v):0).join();borders.push(g)}
+  const id=()=>[...Array(n).keys()],col=sl.map(s=>s.f),run=(s,a)=>P.apply(s,a);
+  const cOk=(s,ok)=>centers.every(i=>!ok(sl[i].f)||col[s[i]]===sl[i].f),broken=s=>new Set(borders.filter(g=>g.some(i=>col[s[i]]!==col[s[g[0]]])).map(g=>g.key)).size;
+  const F='URFDLB',T=[...F].flatMap(f=>[f,f+"'",f+'2']),W=[];for(let d=2;d<=N>>1;d++)for(const f of F)W.push(...['',"'",'2'].map(p=>(d>2?d:'')+f+'w'+p));
+  const inv=a=>a.split(' ').reverse().map(m=>m.endsWith("'")?m.slice(0,-1):m.endsWith('2')?m:m+"'").join(' ');
+  const r=mulberry32(N*7919),pick=a=>a[ri(r,a.length)],edges=[],unpair=[],l2c=[];
+  // keeps every centre: wide turn, a commutator of two outer turns, wide turn back
+  for(let t=0;t<3000&&edges.length<40;t++){const w=pick(W),a=pick(T),b=pick(T);if(a[0]===b[0])continue;const alg=`${w} ${a} ${b} ${inv(a)} ${inv(b)} ${inv(w)}`,s=run(id(),alg);if(cOk(s,()=>true)&&broken(s))edges.push(alg)}
+  for(const w of W){if(!/U|D/.test(w)||w.endsWith('2'))continue;for(const x of["R U R' F R' F' R","R F' U R' F"]){const alg=`${w} ${x} ${inv(w)}`,s=run(id(),alg);if(cOk(s,()=>true)&&broken(s)===2)unpair.push(alg)}}
+  // mixes only the U and F centres
+  for(const w of W){if(w.replace(/\d/g,'')[0]!=='R')continue;for(const u of['U',"U'",'U2']){const alg=`${w} ${u} ${inv(w)}`,s=run(id(),alg);if(cOk(s,f=>f!==0&&f!==2)&&!cOk(s,()=>true))l2c.push(alg)}}
+  const par=[];if(N%2===0){const k=N/2,w=(k>2?k:'')+'',ol=`${w}Rw U2 ${w}Rw F2 ${w}Rw F2 ${w}Rw' F2 ${w}Lw F2 ${w}Rw' F2 ${w}Rw F2 ${w}Rw' F2 ${w}Rw'`,
+    ol2=`${w}Rw2 B2 U2 ${w}Lw U2 ${w}Rw' U2 ${w}Rw U2 F2 ${w}Rw F2 ${w}Lw' B2 ${w}Rw2`,pl=`${w}Rw2 R2 U2 ${w}Rw2 R2 ${w}Uw2 ${w}Rw2 R2 ${w}Uw2`;for(const a of[ol,ol2,pl]){const s=run(id(),a);if(cOk(s,()=>true)&&!broken(s)&&!s.every((v,i)=>col[v]===col[i]))par.push(a)}}
+  return BIG[N]={edges,unpair,l2c,par,P,run,cOk,broken,col}}
+const outer=(rng,n)=>movesScr(rng,[...'URFDLB'],n);
+function bigGen(part,N,rng){const I=bigInfo(N),pick=a=>a[ri(rng,a.length)],L=[];
+  if(part==='red'){if(I.par.length)I.par.forEach(p=>{if(rng()<.5)L.push(p)});L.push(outer(rng,25))}
+  else if(part==='par'){if(!I.par.length)return'';L.push(pick(I.par),outer(rng,25))}
+  else if(part==='edges'){for(let i=0;i<5*Math.max(1,(N>>1)-1)+(N&1?3:0);i++)L.push(pick(I.edges),outer(rng,1));L.push(outer(rng,15))}
+  else if(part==='l2e'){L.push(outer(rng,20),pick(I.unpair),outer(rng,20))}
+  else if(part==='l2c'){for(let i=0;i<8;i++)L.push(pick(I.l2c),outer(rng,2));L.push(outer(rng,15))}
+  return tidy(L.join(' '),N>3)}
+// joins turns of the same layers that end up next to each other (R R' → nothing, U U → U2)
+function tidy(a,big){const out=[];for(const t of a.split(' ').filter(Boolean)){const m=t.match(/^(\d*[A-Za-z]+?w?)(2'|2|')?$/);if(!m){out.push(t);continue}
+  const k=m[2]==="'"?3:m[2]?2:1,l=out.length&&out[out.length-1].match(/^(\d*[A-Za-z]+?w?)(2'|2|')?$/);
+  if(l&&l[1]===m[1]&&!/[xyz]/.test(m[1])){const s=((l[2]==="'"?3:l[2]?2:1)+k)%4;out.pop();if(s)out.push(m[1]+['','',"2","'"][s])}else out.push(t)}return out.join(' ')}
+// megaminx: last-layer algorithms of R, U, F turns checked on the model, strung together at random
+const MEGA={};
+function megaInfo(){if(MEGA.ok)return MEGA;const P=getPuzzle('mega'),n=P.solved().length,id=()=>[...Array(n).keys()],col=P.solved(),ll=P.llSlots();
+  const ok=(s,f)=>s.every((v,i)=>ll.has(i)||v===i)&&(!f||f(s)),eo=s=>P.llEdges().every(i=>col[s[i]]===0),ori=s=>[...ll].filter(i=>col[i]===0).every(i=>col[s[i]]===0);
+  const X=['U','U2',"U'","U2'"],inv=a=>a.split(' ').reverse().map(m=>m.endsWith("'")?m.slice(0,-1):m+"'").join(' '),all=[],zb=[],pl=[];
+  for(const a of X)for(const b of X)for(const c of X){const alg=`R ${a} R' ${b} R ${c} R'`,s=P.apply(id(),alg);if(!ok(s)||s.every((v,i)=>v===i))continue;all.push(alg);if(eo(s))zb.push(alg)}
+  for(const a of X)for(const b of X){const alg=`F R ${a} R' ${b} F'`,s=P.apply(id(),alg);if(ok(s)&&!s.every((v,i)=>v===i))all.push(alg)}
+  // orientation-keeping ones: two algorithms with a turn of the top between them
+  const both=[...all,...all.map(inv)];for(const a of both)for(const u of X)for(const b of both){const alg=`${a} ${u} ${b}`,s=P.apply(id(),alg);if(ok(s,ori)&&!s.every((v,i)=>v===i))pl.push(alg)}
+  return Object.assign(MEGA,{ok:1,all,zb,pl})}
+function megaGen(part,rng){const I=megaInfo(),G=part==='zbll'?I.zb:part==='pll'?I.pl:I.all,X=['U','U2',"U'","U2'"],L=[];if(!G.length)return'';
+  for(let i=0;i<(part==='pll'?6:10);i++)L.push(X[ri(rng,4)],G[ri(rng,G.length)]);L.push(X[ri(rng,4)]);return tidyMega(L.join(' '))}
+function tidyMega(a){const out=[],val=t=>({"U":1,"U2":2,"U2'":-2,"U'":-1})[t];for(const t of a.split(' ')){const l=out[out.length-1];
+  if(val(t)!=null&&l&&val(l)!=null){const s=mod(val(l)+val(t)+2,5)-2;out.pop();if(s)out.push(['U2\'',"U'",'','U','U2'][s+2])}else out.push(t)}return out.join(' ')}
+Object.assign(SUBS,{
+  xcross:{grp:'333',name:'Xクロス後（クロス＋1ペア）',auto:'Xクロス練習',desc:'クロスと1つのペア（右手前）がそろった状態から、残りのF2L以降を練習します。',st:rng=>cbRandom(rng,[0,1,2,3,5,6,7],[0,1,2,3,9,10,11])},
+  eocross:{grp:'333',name:'EOクロス後',auto:'EOクロス練習',desc:'すべての辺の向きとクロスがそろった状態から練習します（ZZ法）。',st:rng=>cbRandom(rng,ALLC,[0,1,2,3,8,9,10,11],true,false)},
+  eoline:{grp:'333',name:'EOLine後',auto:'EOLine練習',desc:'すべての辺の向きと、底の前後2つの辺（ライン）がそろった状態から練習します（ZZ法）。',st:rng=>cbRandom(rng,ALLC,[0,1,2,3,4,6,8,9,10,11],true,false)},
+  cll3:{grp:'333',name:'CLL（辺がそろった最終層）',auto:'CLL練習',desc:'F2Lと最終層の辺がそろい、最終層の角だけが崩れた状態から練習します。',st:rng=>cbRandom(rng,LLC,[])},
+  ell:{grp:'333',name:'ELL（角がそろった最終層）',auto:'ELL練習',desc:'F2Lと最終層の角がそろい、最終層の辺だけが崩れた状態から練習します。',st:rng=>cbRandom(rng,[],LLE)},
+  twogll:{grp:'333',name:'2GLL（R と U で解ける最終層）',auto:'2GLL練習',desc:'辺の向きがそろった最終層のうち、R と U だけで解けるものを練習します。',st:cb2GLL},
+  wv:{grp:'333',name:'WV（Winter Variation）',auto:'WV練習',desc:'最後のペアが上でくっついていて、R U R′ で入れる形から練習します（最終層の辺の向きはそろっています）。',st:rng=>cbMul(cbRandom(rng,LLC,LLE,true,false),CB_WV)},
+  sb:{grp:'333',name:'ルー法：2つ目のブロック（SB）',auto:'SB練習',desc:'ルー法の1つ目のブロック（左の1×2×3）がそろった状態から練習します。',st:rng=>cbRandom(rng,[0,1,2,3,4,7],[0,1,2,3,4,5,7,8,11])},
+  cmll:{grp:'333',name:'ルー法：CMLL',auto:'CMLL練習',desc:'ルー法の左右のブロックがそろった状態から、上の角（CMLL）以降を練習します。',st:rng=>cbRandom(rng,LLC,[0,1,2,3,5,7])},
+  bldc:{grp:'bld',name:'目隠し：角だけ',auto:'目隠し角練習',desc:'辺はそろったまま、角だけが崩れた手順です。目隠しの角の練習に使えます。',st:rng=>cbRandom(rng,ALLC,[])},
+  blde:{grp:'bld',name:'目隠し：辺だけ',auto:'目隠し辺練習',desc:'角はそろったまま、辺だけが崩れた手順です。目隠しの辺の練習に使えます。',st:rng=>cbRandom(rng,[],ALLE)},
+  dr:{grp:'bld',name:'FMC：DR（ドミノリダクション）後',auto:'DR練習',desc:'角と辺の向きがそろい、真ん中の層の辺が真ん中にある状態（DR）から、最少手数の練習をします。',st:cbDR},
+  ll2:{grp:'222',name:'2×2：CLL',auto:'2×2 CLL練習',desc:'1層目がそろった状態から、最後の層（CLL）を練習します。',g2:rng=>cbCorners(rng,LLC)},
+  eg1:{grp:'222',name:'2×2：EG-1',auto:'EG-1練習',desc:'1面はそろっているけれど、その層の隣り合う2つの角が入れ替わった状態から練習します。',g2:rng=>cbCorners(rng,LLC,true,s=>sw(s.cp,4,5))},
+  eg2:{grp:'222',name:'2×2：EG-2',auto:'EG-2練習',desc:'1面はそろっているけれど、その層の対角の2つの角が入れ替わった状態から練習します。',g2:rng=>cbCorners(rng,LLC,true,s=>sw(s.cp,5,7))},
+  tcllf:{grp:'222',name:'2×2：TCLL（白が前向き）',auto:'TCLL練習',desc:'1層目のうち右手前の角だけがねじれた（白が前を向いた）状態から練習します。',g2:rng=>cbCorners(rng,LLC,true,s=>{s.co[4]=1})},
+  tcllr:{grp:'222',name:'2×2：TCLL（白が右向き）',auto:'TCLL練習',desc:'1層目のうち右手前の角だけがねじれた（白が右を向いた）状態から練習します。',g2:rng=>cbCorners(rng,LLC,true,s=>{s.co[4]=2})},
+  ortoll:{grp:'222',name:'2×2：Ortega（1面の後）',auto:'Ortega練習',desc:'1面（色だけ）がそろった状態から、Ortega法のOLL・PBLを練習します。',g2:rng=>cbCorners(rng,[0,1,2,3,4,5,7],true,s=>{for(let i=4;i<8;i++){if(s.cp[i]<4){const j=[0,1,2,3].find(k=>s.cp[k]>=4);sw(s.cp,i,j)}s.co[i]=0}})},
+  pbl2:{grp:'222',name:'2×2：PBL（上下の面がそろった後）',auto:'PBL練習',desc:'上と下の面の色がそろった状態から、Ortega法のPBLを練習します。',g2:rng=>cbCorners(rng,[0,1,2,3,4,5,7],false,s=>{for(let i=4;i<8;i++)if(s.cp[i]<4){const j=[0,1,2,3].find(k=>s.cp[k]>=4);sw(s.cp,i,j)}})},
+  ls2:{grp:'222',name:'2×2：最後の1ペア（LS）',auto:'2×2 LS練習',desc:'1層目の角が3つそろった状態から、最後の角と最後の層を練習します。',g2:rng=>cbCorners(rng,[0,1,2,3,4])},
+  pyl4e:{grp:'pyra',puz:'pyra',name:'ピラミンクス：L4E（最後の4辺）',auto:'L4E練習',desc:'ティップ以外の角（センター）と底の2つの辺がそろった状態から、最後の4つの辺を練習します。',rs:['pyra',pyraKeep('l4e')]},
+  pyl3e:{grp:'pyra',puz:'pyra',name:'ピラミンクス：最後の3辺（1層の後）',auto:'L3E練習',desc:'底の1層がそろった状態から、上の3つの辺を練習します。',rs:['pyra',pyraKeep('layer')]},
+  sklayer:{grp:'skewb',puz:'skewb',name:'スキューブ：1層の後',auto:'スキューブ1層後練習',desc:'底の1層（センターと4つの角）がそろった状態から練習します。',rs:['skewb',skewbKeep('layer')]},
+  skl5c:{grp:'skewb',puz:'skewb',name:'スキューブ：L5C（最後の5センター）',auto:'L5C練習',desc:'すべての角と底のセンターがそろった状態から、残りの5つのセンターを練習します。',l5c:true},
+  sqcs:{grp:'sq1',puz:'sq1',name:'スクエア1：キューブシェイプ後',auto:'スクエア1 CS後練習',desc:'形（キューブシェイプ）だけがそろった状態から、色合わせ以降を練習します。',sq:false},
+  sqpbl:{grp:'sq1',puz:'sq1',name:'スクエア1：PBL（上下の色が分かれた後）',auto:'スクエア1 PBL練習',desc:'形がそろい、上下の色も分かれた状態から、PBL（パリティも含む）を練習します。',sq:true},
+  bred:{grp:'big',big:'red',name:'4×4〜7×7：3×3ステージ',auto:'3×3ステージ練習',desc:'センターとエッジがそろった状態から、3×3と同じように解く部分を練習します（偶数キューブはパリティも実際と同じ確率で出ます）。'},
+  bpar:{grp:'big',big:'par',even:true,name:'4×4・6×6：パリティ',auto:'パリティ練習',desc:'3×3ステージで、OLLパリティかPLLパリティが必ず出る状態から練習します。'},
+  bedge:{grp:'big',big:'edges',name:'4×4〜7×7：エッジペアリング',auto:'エッジ練習',desc:'センターがすべてそろった状態から、エッジをそろえる練習をします。'},
+  bl2e:{grp:'big',big:'l2e',name:'4×4〜7×7：L2E（最後の2エッジ）',auto:'L2E練習',desc:'センターと、2つ以外のエッジがそろった状態から、最後の2エッジを練習します。'},
+  bl2c:{grp:'big',big:'l2c',name:'4×4〜7×7：L2C（最後の2センター）',auto:'L2C練習',desc:'4面のセンターがそろった状態から、最後の2つのセンター（上と前）を練習します。'},
+  mll:{grp:'mega',puz:'mega',mg:'ll',name:'メガミンクス：最終層',auto:'メガミンクス最終層練習',desc:'白の面以外がそろった状態から、最終層（白の面）を練習します。手順は最終層の手順をつないで作るので長めです。'},
+  mzbll:{grp:'mega',puz:'mega',mg:'zbll',name:'メガミンクス：ZBLL（辺の向きがそろった最終層）',auto:'メガミンクスZBLL練習',desc:'白の面以外と、白の面の辺の向きがそろった状態から練習します。手順は長めです。'},
+  mpll:{grp:'mega',puz:'mega',mg:'pll',name:'メガミンクス：PLL',auto:'メガミンクスPLL練習',desc:'白の面の色がすべてそろった状態から、PLLを練習します。手順は長めです。'},
+});
+['pll','oll','ll','zbll','lsll','f2l','eo','ru','mu'].forEach(k=>SUBS[k].grp='333');
+const SUBG=[['333','区間練習（3×3）'],['222','区間練習（2×2）'],['big','区間練習（4×4〜7×7）'],['mega','区間練習（メガミンクス）'],['pyra','区間練習（ピラミンクス）'],['skewb','区間練習（スキューブ）'],['sq1','区間練習（スクエア1）'],['bld','区間練習（目隠し・FMC）']];
+Object.entries(SUBS).forEach(([k,S])=>{S.gen=S.mv?rng=>S.mv(rng):S.st?(rng,ev,seed)=>c3scr(seed,subState(k,ev.cases,rng)):S.g2?(rng,ev,seed)=>{let s;for(let i=0;i<20;i++){s=S.g2(rng);if(!cbSolved(s))break}return gen222(seed,cbMul(cbMul(CB_Z2,s),CB_Z2))}:
+  S.l5c?skewbL5C:S.rs?rng=>rsSub(k,S.rs[0],S.rs[1],rng):S.sq!=null?rng=>sqSub(rng,S.sq):S.big?(rng,ev)=>bigGen(S.big,ev.custom.n,rng):S.mg?rng=>megaGen(S.mg,rng):null;
+  if(!S.puz)S.puz=S.g2?'nxn:2':S.big?null:'nxn:3'});
 // a case picture: the last layer seen from above (yellow on top), PLL in full colours, OLL with yellow only
 const CF=[[8,9,20],[6,18,38],[0,36,47],[2,45,11]],EF=[[5,10],[7,19],[3,37],[1,46]],CC=['URF','UFL','ULB','UBR'],EC=['UR','UF','UL','UB'];
 function caseSvg(s,oll){const f=new Array(54).fill('');f[4]='U';
@@ -1056,22 +1192,23 @@ const BUILTIN=[
 const rand32=()=>Math.floor(Math.random()*4294967296);
 async function makeScr(ev,seed){const rng=mulberry32(seed>>>0);
   if(ev.fmc){const s=await c3scr(seed>>>0,{fmc:1});return s?{s,lab:ev.custom?'':'fmc'}:{s:"R' U' F "+nxnScramble(3,22,rng)+" R' U' F",lab:'fallback'}}
-  if(ev.sub){const S=SUBS[ev.sub];if(S.mv)return{s:S.mv(rng),lab:''};const s=await c3scr(seed>>>0,subState(ev.sub,ev.cases,rng));return s?{s,lab:''}:{s:'',lab:'subfail'}}
+  if(ev.sub){const S=SUBS[ev.sub];let s='';try{s=await S.gen(rng,ev,seed>>>0)}catch(e){s=''}return s?{s,lab:''}:{s:'',lab:'subfail'}}
   if(ev.c3){const s=await c3scr(seed>>>0);if(s)return{s:ev.c3(s,rng),lab:ev.custom?'':'state'};return{s:nxnScramble(3,22,rng),lab:'fallback'}}
   // square-1's solver can take a moment: let the screen update first
   if(ev.puz==='sq1')await new Promise(r=>setTimeout(r,30));
   return{s:ev.scr(rng),lab:ev.custom?'':ev.wca}}
-const LABELS={fmc:'WCA方式（ランダム状態・最初と最後が R\' U\' F）',state:'WCA方式（ランダム状態）',move:'WCA方式（規定の手数のランダム手順）',no:'WCA非公式（ランダム手順・この種目の公式方式は未対応）',fallback:'仮の手順（3×3の公式方式を準備できませんでした）',subfail:'区間練習の手順を作れませんでした（3×3の手順を作る部品を読み込めませんでした。通信を確かめてください）'};
+const LABELS={fmc:'WCA方式（ランダム状態・最初と最後が R\' U\' F）',state:'WCA方式（ランダム状態）',move:'WCA方式（規定の手数のランダム手順）',no:'WCA非公式（ランダム手順・この種目の公式方式は未対応）',fallback:'仮の手順（3×3の公式方式を準備できませんでした）',subfail:'区間練習の手順を作れませんでした（手順を作る部品を読み込めなかったか、時間がかかりすぎました。通信を確かめてください）'};
 const scrText=(s,pend)=>s||(pend?'手順を作っています…':'（この種目は手順なし）');
 const BMAP=Object.fromEntries(BUILTIN.map(e=>[e.id,e]));
 function cleanDef(d){if(!d||typeof d!=='object')return null;if(typeof d.id==='string'&&BMAP[d.id]&&!d.base)return{id:d.id};
   const base=String(d.base||'');if(base!=='nxn'&&base!=='none'&&!BMAP[base]&&!SUBS[base])return null;
   const o={id:String(d.id||'').slice(0,24),name:String(d.name||'カスタム').replace(/[\u0000-\u001f]/g,'').slice(0,30),base,n:Math.max(2,Math.min(11,+d.n||3)),len:Math.max(1,Math.min(200,+d.len||20))};
+  if(SUBS[base]&&SUBS[base].big){o.n=Math.max(4,Math.min(7,o.n));if(SUBS[base].even&&o.n%2)o.n=o.n<6?4:6}
   const L=SUBS[base]&&SUBS[base].cases;if(L&&Array.isArray(d.cases)){const c=L.map(x=>x.n).filter(n=>d.cases.includes(n));if(c.length&&c.length<L.length)o.cases=c}return o}
 function resolveEvent(d){d=cleanDef(d);if(!d)return BMAP['333'];if(!d.base)return BMAP[d.id];
   if(d.base==='nxn')return{id:d.id,name:d.name,custom:d,puz:'nxn:'+d.n,scr:r=>nxnScramble(d.n,d.len,r)};
   if(d.base==='none')return{id:d.id,name:d.name,custom:d,puz:null,scr:()=>''};
-  if(SUBS[d.base])return{id:d.id,name:d.name,custom:d,puz:'nxn:3',sub:d.base,cases:d.cases||null};
+  if(SUBS[d.base]){const S=SUBS[d.base];return{id:d.id,name:d.name,custom:d,puz:S.big?'nxn:'+d.n:S.puz,sub:d.base,cases:d.cases||null}}
   const b=BMAP[d.base];return{id:d.id,name:d.name,custom:d,puz:b.puz,scr:b.scr,c3:b.c3,fmc:b.fmc}}
 const eventById=id=>BMAP[id]||resolveEvent(DB.custom.find(c=>c.id===id))||BMAP['333'];
 const defOf=id=>BMAP[id]?{id}:cleanDef(DB.custom.find(c=>c.id===id));
@@ -1963,12 +2100,12 @@ $('#wcaCountry').addEventListener('change',async()=>{DB.wca.countryTouched=true;
 
 /* ================= data tab ================= */
 const caseCount=(base,sel)=>{const L=SUBS[base].cases;return(sel&&sel.length?sel.length:L.length)+'/'+L.length};
-function baseLabel(c){const S=SUBS[c.base];return c.base==='nxn'?c.n+'×'+c.n+'・'+c.len+'手':c.base==='none'?'手順なし':S?'区間練習 '+S.name+(S.cases?'・'+caseCount(c.base,c.cases)+'ケース':''):esc(BMAP[c.base].name)+'の手順'}
+function baseLabel(c){const S=SUBS[c.base];return c.base==='nxn'?c.n+'×'+c.n+'・'+c.len+'手':c.base==='none'?'手順なし':S?'区間練習 '+S.name+(S.big?'・'+c.n+'×'+c.n:'')+(S.cases?'・'+caseCount(c.base,c.cases)+'ケース':''):esc(BMAP[c.base].name)+'の手順'}
 function renderData(){const b=e=>`<option value="${e.id}">${esc(e.name)} と同じ手順</option>`;
   $('#ceBase').innerHTML=`<optgroup label="公式種目">${BUILTIN.filter(isOfficial).map(b).join('')}</optgroup>`+
     `<optgroup label="非公式種目"><option value="nxn">N×N キューブ（サイズを指定）</option>${BUILTIN.filter(e=>!isOfficial(e)).map(b).join('')}<option value="none">手順なし（タイマーだけ使う）</option></optgroup>`+
-    `<optgroup label="区間練習（3×3）">${Object.entries(SUBS).map(([k,S])=>`<option value="${k}">${esc(S.name)}</option>`).join('')}</optgroup>`;
-  const S=SUBS[CE.base];$('#ceBase').value=CE.base;$('#ceNxn').hidden=CE.base!=='nxn';$('#ceGear').disabled=!(S&&S.cases);
+    SUBG.map(([g,l])=>`<optgroup label="${l}">${Object.entries(SUBS).filter(([k,S])=>S.grp===g).map(([k,S])=>`<option value="${k}">${esc(S.name)}</option>`).join('')}</optgroup>`).join('');
+  const S=SUBS[CE.base];$('#ceBase').value=CE.base;$('#ceNxn').hidden=CE.base!=='nxn'&&!(S&&S.big);$('#ceLenW').hidden=CE.base!=='nxn';if(S&&S.big){const n=$('#ceN');n.min=4;n.max=7;n.step=S.even?2:1;if(+n.value<4||+n.value>7||(S.even&&n.value%2))n.value=S.even?4:5}else{$('#ceN').min=2;$('#ceN').max=11;$('#ceN').step=1}$('#ceGear').disabled=!(S&&S.cases);
   $('#ceDesc').textContent=S?S.desc+(S.cases?` 練習するケース：${caseCount(CE.base,CE.cases[CE.base])}（右の⚙で絞り込めます）`:''):CE.base==='nxn'?'好きなサイズのキューブで、決めた手数のランダムな手順を出します。':CE.base==='none'?'手順は出さず、タイマーだけ使います。':`「${BMAP[CE.base].name}」と同じ手順が出ます。足でそろえる・目隠しの練習など、記録を分けたいときに使えます。`;
   $('#ceList').innerHTML=DB.custom.length?`<h3>追加した種目</h3>`+DB.custom.map(c=>`<div class="cerow"><span><b>${esc(c.name)}</b><span class="ct">${baseLabel(c)}</span></span><span class="cb">${SUBS[c.base]&&SUBS[c.base].cases?`<button class="ghost gear" data-cgear="${esc(c.id)}" aria-label="練習するケースを選ぶ" title="練習するケースを選ぶ">⚙</button>`:''}<button class="ghost" data-cdel="${esc(c.id)}">${CE.del===c.id?'もう一度押すと削除':'削除'}</button></span></div>`).join(''):'<p class="muted small">追加した種目はまだありません。追加すると上の「種目」から選べ、2人対戦・オンライン対戦でも使えます。</p>'}
 const CE={base:'nxn',del:null,cases:{},auto:''};
