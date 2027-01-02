@@ -223,6 +223,23 @@ textarea{width:100%;min-height:140px;font-family:var(--f-mono);font-size:12px;ba
 .avl:hover{color:var(--accent)}
 dialog.dlg{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--fg);padding:16px;width:min(560px,calc(100vw - 32px));max-height:min(80vh,640px);box-sizing:border-box;overflow-x:hidden}
 dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
+#caseDlg{width:min(760px,calc(100vw - 20px));max-height:88vh}
+.cgh{margin:14px 0 6px}
+.cgh button{font-weight:700;padding:3px 10px;font-size:13px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
+.ccase{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);cursor:pointer;font-size:13px;opacity:.55}
+.ccase.on{border-color:var(--accent);background:var(--accent-weak);opacity:1}
+.ccase .cn{display:flex;align-items:center;gap:4px;font-weight:700}
+.ceform{display:flex;flex-direction:column;gap:8px}
+.celab{font-weight:700;display:flex;align-items:center;gap:6px}
+.cestep{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent-weak);color:var(--accent);font-size:12px}
+.cebase{flex-wrap:nowrap}
+.cebase select{flex:1}
+.gear{font-size:18px;padding:4px 11px;line-height:1.2}
+.cedesc{margin:0}
+.cerow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cerow .ct{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font-size:11px;color:var(--muted)}
+.cerow .cb{display:flex;gap:6px;flex-shrink:0}
 .picklist{max-height:min(46vh,420px);overflow:auto;border-top:1px solid var(--line);margin-top:8px}
 .pk{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,9.5em);gap:4px 10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line)}
 .pk label{display:flex;flex-direction:column;color:var(--fg);cursor:pointer;min-width:0}
@@ -402,10 +419,15 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
     <div class="sgrid">
       <div class="card">
         <h2>Add an event</h2>
-        <div class="row" style="margin-bottom:8px"><label for="ceName">Name</label><input type="text" id="ceName" maxlength="30" placeholder="e.g. 8×8, 3×3 With Feet" style="flex:1"></div>
-        <div class="row" style="margin-bottom:8px"><label for="ceBase">Scramble type</label><select id="ceBase"></select></div>
-        <div class="row" id="ceNxn" style="margin-bottom:8px"><label for="ceN">Size N×N</label><input type="number" id="ceN" min="2" max="11" value="8"><label for="ceLen">Moves</label><input type="number" id="ceLen" min="1" max="200" value="120"></div>
-        <button id="ceAdd" class="pri">Add</button>
+        <div class="ceform">
+          <label for="ceBase" class="celab"><span class="cestep">1</span>Scramble type</label>
+          <div class="row cebase"><select id="ceBase"></select><button id="ceGear" class="gear" type="button" aria-label="Choose the cases to practice" title="Choose the cases to practice">⚙</button></div>
+          <p class="muted small cedesc" id="ceDesc"></p>
+          <div class="row" id="ceNxn"><label for="ceN">Size N×N</label><input type="number" id="ceN" min="2" max="11" value="8"><label for="ceLen">Moves</label><input type="number" id="ceLen" min="1" max="200" value="120"></div>
+          <label for="ceName" class="celab"><span class="cestep">2</span>Name</label>
+          <input type="text" id="ceName" maxlength="30" placeholder="e.g. 8×8, 3×3 With Feet, PLL practice">
+          <div><button id="ceAdd" class="pri">Add</button></div>
+        </div>
         <div id="ceList" style="margin-top:14px"></div>
       </div>
       <div class="card">
@@ -513,6 +535,13 @@ dialog.dlg::backdrop{background:rgb(0 0 0 / .45)}
   <div id="pickList" class="picklist"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><span class="muted small" id="pickSum"></span><button id="pickGo" class="pri">Import selected sessions</button></div>
 </dialog>
+<dialog id="caseDlg" class="dlg" aria-labelledby="caseTitle">
+  <div class="row" style="justify-content:space-between"><h2 id="caseTitle" style="margin:0"></h2><button id="caseClose" class="ghost">Cancel</button></div>
+  <p class="muted small" id="caseSub" style="margin:6px 0 8px">Tick only the cases you want to practice. Press a group name to pick the whole group at once.</p>
+  <div class="row small"><button id="caseAll" class="ghost">Select all</button><button id="caseNone" class="ghost">Clear all</button><span class="muted small" id="caseSum"></span></div>
+  <div id="caseList"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="caseOk" class="pri">OK</button></div>
+</dialog>
 <dialog id="avgDlg" class="dlg" aria-labelledby="avgTitle">
   <div class="row" style="justify-content:space-between"><h2 id="avgTitle" style="margin:0"></h2><button id="avgClose" class="ghost" aria-label="Close">Close</button></div>
   <p class="muted small" id="avgSub" style="margin:4px 0 8px"></p>
@@ -567,7 +596,8 @@ function makeNxN(N){
   return{
     slots,perm,
     solved:()=>slots.map(s=>s.f),
-    apply(st,scr){for(const tok of scr.split(/\s+/)){const m=tok.match(/^(\d*)([URFDLBxyz])(w?)(2'|2|')?$/);if(!m)continue;let f=m[2],d;if('xyz'.includes(f)){d=N;f={x:'R',y:'U',z:'F'}[f]}else d=m[3]?(m[1]?+m[1]:2):1;d=Math.min(d,N);const t=m[4]==="'"?3:m[4]?2:1;st=applyPerm(st,perm(f,d),t)}return st},
+    apply(st,scr){for(const tok of scr.split(/\s+/)){const sl=N===3&&tok.match(/^([MES])(2'|2|')?$/);if(sl){const f={M:'L',E:'D',S:'F'}[sl[1]],t=sl[2]==="'"?3:sl[2]?2:1;st=applyPerm(applyPerm(st,perm(f,2),t),perm(f,1),4-t);continue}
+      const m=tok.match(/^(\d*)([URFDLBxyz])(w?)(2'|2|')?$/);if(!m)continue;let f=m[2],d;if('xyz'.includes(f)){d=N;f={x:'R',y:'U',z:'F'}[f]}else d=m[3]?(m[1]?+m[1]:2):1;d=Math.min(d,N);const t=m[4]==="'"?3:m[4]?2:1;st=applyPerm(st,perm(f,d),t)}return st},
     svg(st){const cs=Math.max(4,Math.min(22,Math.floor(80/N))),g=5,fw=N*cs;let b='';slots.forEach((s,i)=>{const P=NETPOS[FACES6[s.f]],x=P[0]*(fw+g)+s.c*cs+1,y=P[1]*(fw+g)+s.r*cs+1;b+=`<rect x="${x}" y="${y}" width="${cs}" height="${cs}" fill="${CUBE_COL[st[i]]}" stroke="var(--sticker-line)" stroke-width="${N>7?.5:1}"/>`});return svgWrap(4*fw+3*g+2,3*fw+2*g+2,b)}
   };
 }
@@ -901,26 +931,86 @@ function rsScramble(kind,rng){const o=rsPuzzle(kind);
 /* 3x3: Kociemba two-phase solver (cubejs) in a background worker; main-thread fallback */
 const CJ=['https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/cube.js','https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/solve.js'];
 const C3CODE=`function m32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function c3one(seed){var R0=Math.random;Math.random=m32(seed);try{var p=Cube.random().solve().trim().split(/\\s+/).filter(Boolean);return p.reverse().map(function(m){return m.slice(-1)==="'"?m.slice(0,-1):m.slice(-1)==='2'?m:m+"'"}).join(' ')}finally{Math.random=R0}}`;
+function c3one(seed,st){var R0=Math.random;Math.random=m32(seed);try{var p=(st?new Cube({center:[0,1,2,3,4,5],cp:st.cp,co:st.co,ep:st.ep,eo:st.eo}):Cube.random()).solve().trim().split(/\\s+/).filter(Boolean);return p.reverse().map(function(m){return m.slice(-1)==="'"?m.slice(0,-1):m.slice(-1)==='2'?m:m+"'"}).join(' ')}finally{Math.random=R0}}`;
 const C3={st:'idle',w:null,pend:new Map(),queue:[],seq:0};
-function c3one(seed){const R0=Math.random;Math.random=mulberry32(seed);try{return invAlg(window.Cube.random().solve().trim().split(/\s+/).filter(Boolean)).join(' ')}finally{Math.random=R0}}
+function c3one(seed,st){const R0=Math.random;Math.random=mulberry32(seed);try{return invAlg((st?new window.Cube({center:[0,1,2,3,4,5],...st}):window.Cube.random()).solve().trim().split(/\s+/).filter(Boolean)).join(' ')}finally{Math.random=R0}}
 function c3flush(){const take=()=>C3.queue.splice(0);
   if(C3.st==='ready')take().forEach(q=>C3.w.postMessage(q));
-  else if(C3.st==='ready-main'||C3.st==='fail')take().forEach(q=>{const r=C3.pend.get(q.id);C3.pend.delete(q.id);let s=null;if(C3.st==='ready-main'){try{s=c3one(q.seed)}catch(e){}}r(s)})}
+  else if(C3.st==='ready-main'||C3.st==='fail')take().forEach(q=>{const r=C3.pend.get(q.id);C3.pend.delete(q.id);let s=null;if(C3.st==='ready-main'){try{s=c3one(q.seed,q.st)}catch(e){}}r(s)})}
 function c3main(){if(C3.st==='loading-main'||C3.st==='ready-main'||C3.st==='fail')return;C3.st='loading-main';
   CJ.reduce((p,u)=>p.then(()=>new Promise((ok,ng)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=ng;document.head.appendChild(s)})),Promise.resolve())
     .then(()=>{toast('Preparing official 3×3 scrambles (may pause for a few seconds)');setTimeout(()=>{try{window.Cube.initSolver();C3.st='ready-main'}catch(e){C3.st='fail'}c3flush()},60)})
     .catch(()=>{C3.st='fail';c3flush()})}
 function c3init(){if(C3.st!=='idle')return;C3.st='loading';
   const fb=()=>{if(C3.st==='loading'){C3.st='idle-main';c3main()}};
-  try{const src=`importScripts(${CJ.map(u=>JSON.stringify(u)).join(',')});${C3CODE};Cube.initSolver();postMessage({ready:1});onmessage=function(e){var s=null;try{s=c3one(e.data.seed)}catch(x){}postMessage({id:e.data.id,s:s})}`;
+  try{const src=`importScripts(${CJ.map(u=>JSON.stringify(u)).join(',')});${C3CODE};Cube.initSolver();postMessage({ready:1});onmessage=function(e){var s=null;try{s=c3one(e.data.seed,e.data.st)}catch(x){}postMessage({id:e.data.id,s:s})}`;
     const w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
     const to=setTimeout(()=>{w.terminate();fb()},45000);
     w.onmessage=e=>{if(e.data.ready){clearTimeout(to);C3.st='ready';C3.w=w;c3flush()}else{const r=C3.pend.get(e.data.id);if(r){C3.pend.delete(e.data.id);r(e.data.s)}}};
     w.onerror=e=>{if(e&&e.preventDefault)e.preventDefault();clearTimeout(to);w.terminate();fb()}}
   catch(e){fb()}}
-function c3scr(seed){return new Promise(res=>{const id=++C3.seq;C3.pend.set(id,res);C3.queue.push({id,seed});c3init();c3flush()})}
+function c3scr(seed,st){return new Promise(res=>{const id=++C3.seq;C3.pend.set(id,res);C3.queue.push(st?{id,seed,st}:{id,seed});c3init();c3flush()})}
 const orientBLD=(s,rng)=>[s,['','Rw',"Rw'",'Rw2'][ri(rng,4)],['','Uw',"Uw'",'Uw2'][ri(rng,4)]].filter(Boolean).join(' ');
+/* ================= 3×3 partial practice (subsets) =================
+   A state of the chosen part is made at random here (cube pieces in cubejs order: corners URF UFL ULB UBR DFR DLF DBL DRB,
+   edges UR UF UL UB DR DF DL DB FR FL BL BR) and the 3×3 solver turns it into a scramble.
+   The practised layer is made on U and then turned upside down (z2), so with white on top and green in front
+   the solved part is the white side and the practised last layer is yellow. */
+const CBI=()=>({cp:[0,1,2,3,4,5,6,7],co:[0,0,0,0,0,0,0,0],ep:[0,1,2,3,4,5,6,7,8,9,10,11],eo:[0,0,0,0,0,0,0,0,0,0,0,0]});
+function cbMul(a,b){const r=CBI();for(let i=0;i<8;i++){const f=b.cp[i];r.cp[i]=a.cp[f];r.co[i]=(a.co[f]+b.co[i])%3}
+  for(let i=0;i<12;i++){const f=b.ep[i];r.ep[i]=a.ep[f];r.eo[i]=(a.eo[f]+b.eo[i])%2}return r}
+const CB_U={cp:[3,0,1,2,4,5,6,7],co:[0,0,0,0,0,0,0,0],ep:[3,0,1,2,4,5,6,7,8,9,10,11],eo:[0,0,0,0,0,0,0,0,0,0,0,0]};
+const CB_Z={cp:[1,5,6,2,0,4,7,3],co:[1,2,1,2,2,1,2,1],ep:[2,9,6,10,0,8,4,11,1,5,7,3],eo:[1,1,1,1,1,1,1,1,1,1,1,1]};
+const cbPow=(m,k)=>{let r=CBI();for(let i=0;i<k;i++)r=cbMul(r,m);return r};
+const CB_Z2=cbPow(CB_Z,2);
+const cbAuf=(s,a,b)=>cbMul(cbMul(cbPow(CB_U,a),s),cbPow(CB_U,b));
+const cbSolved=s=>s.cp.every((v,i)=>v===i)&&s.ep.every((v,i)=>v===i)&&!s.co.some(v=>v)&&!s.eo.some(v=>v);
+const permPar=p=>{let n=0;const a=p.slice();for(let i=0;i<a.length;i++)while(a[i]!==i){const j=a[i];[a[i],a[j]]=[a[j],a[i]];n++}return n&1};
+function shuf(a,rng){for(let i=a.length-1;i>0;i--){const j=ri(rng,i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+// free corners/edges take random places among themselves; co/eo false keeps them oriented
+function cbRandom(rng,fc,fe,co=true,eo=true){const s=CBI(),pc=shuf(fc.slice(),rng),pe=shuf(fe.slice(),rng);fc.forEach((k,i)=>s.cp[k]=pc[i]);fe.forEach((k,i)=>s.ep[k]=pe[i]);
+  if(permPar(s.cp)!==permPar(s.ep)){if(fe.length>1)[s.ep[fe[0]],s.ep[fe[1]]]=[s.ep[fe[1]],s.ep[fe[0]]];else[s.cp[fc[0]],s.cp[fc[1]]]=[s.cp[fc[1]],s.cp[fc[0]]]}
+  if(co){let t=0;fc.forEach((k,i)=>{if(i<fc.length-1){s.co[k]=ri(rng,3);t+=s.co[k]}else s.co[k]=(3-t%3)%3})}
+  if(eo){let t=0;fe.forEach((k,i)=>{if(i<fe.length-1){s.eo[k]=ri(rng,2);t+=s.eo[k]}else s.eo[k]=t%2})}
+  return s}
+const LLC=[0,1,2,3],LLE=[0,1,2,3];
+// PLL: name:cp of U corners + ep of U edges. OLL 1..57: co of U corners + eo of U edges. Made from the usual algorithms (checked with cubejs).
+const PLLS='Aa:21300123 Ab:31020123 E:32100123 F:31200321 Ga:31202031 Gb:31201302 Gc:31202310 Gd:31203201 H:01232301 Ja:12031203 Jb:02312130 Na:03212103 Nb:21032103 Ra:02311203 Rb:20133102 T:31202103 Ua:01232013 Ub:01231203 V:21033120 Y:21030132 Z:12300321'
+  .split(' ').map(x=>{const[n,d]=x.split(':'),s=CBI();for(let i=0;i<4;i++){s.cp[i]=+d[i];s.ep[i]=+d[4+i]}return{n,s}});
+const OLLS='12121111 22111111 02221111 11101111 02220011 11100110 20221100 01110110 01111100 22201001 22201100 11010110 20220101 01110101 22020101 11100101 01021111 21001111 12001111 00001111 21210000 22110000 00210000 01200000 20100000 11100000 20220000 00001100 01201100 00121100 01200110 20011100 01200101 00120101 01020011 02010110 01021100 10201100 10200101 02010101 00211100 21001001 02100110 10021100 02100101 10021010 11220110 22111100 22110110 22110011 11220101 11221010 21210110 21211100 21210101 12120101 00000101'
+  .split(' ').map((d,k)=>{const s=CBI();for(let i=0;i<4;i++){s.co[i]=+d[i];s.eo[i]=+d[4+i]}return{n:String(k+1),s}});
+// how often each case comes up in a real solve (the number of different looks it has)
+[PLLS,OLLS].forEach((L,o)=>L.forEach(c=>{const m=new Set();for(let a=0;a<4;a++)for(let b=0;b<4;b++){const x=cbAuf(c.s,a,b);m.add(o?x.co.slice(0,4).join('')+x.eo.slice(0,4).join(''):x.cp.slice(0,4).join('')+x.ep.slice(0,4).join(''))}c.w=m.size}));
+const PLLG=[['Edges only','Ua Ub H Z'],['Corners only','Aa Ab E'],['Adjacent corner swap','T F Ja Jb Ra Rb'],['G','Ga Gb Gc Gd'],['Diagonal corner swap','V Y Na Nb']];
+const OLLG=[['Cross (OCLL)','21 22 23 24 25 26 27'],['Dot','1 2 3 4 17 18 19 20'],['Corners oriented','28 57'],['Square','5 6'],['Lightning','7 8 11 12 39 40'],['Fish','9 10 35 37'],['Knight','13 14 15 16'],
+  ['P','31 32 43 44'],['T','33 45'],['C','34 46'],['W','36 38'],['L','47 48 49 50 53 54'],['I (line)','51 52 55 56'],['Awkward','29 30 41 42']];
+function pickCase(L,sel,rng){const ok=sel&&sel.length?L.filter(c=>sel.includes(c.n)):L,list=ok.length?ok:L;let r=rng()*list.reduce((a,c)=>a+c.w,0);
+  for(const c of list){r-=c.w;if(r<0)return c}return list[list.length-1]}
+function movesScr(rng,faces,len){const m=[];let last='';while(m.length<len){const f=faces[ri(rng,faces.length)];if(f===last)continue;last=f;m.push(f+SUF[ri(rng,3)])}return m.join(' ')}
+const SUBS={
+  pll:{name:'PLL',auto:'PLL practice',cases:PLLS,groups:PLLG,desc:'Starts with F2L and OLL solved, so you practice only PLL.',
+    st:(rng,sel)=>cbAuf(pickCase(PLLS,sel,rng).s,ri(rng,4),ri(rng,4))},
+  oll:{name:'OLL',auto:'OLL practice',cases:OLLS,groups:OLLG,desc:'Starts with F2L solved, so you practice OLL (PLL is random).',
+    st:(rng,sel)=>{const c=pickCase(OLLS,sel,rng).s,p=cbRandom(rng,LLC,LLE,false,false);return cbAuf({cp:p.cp,ep:p.ep,co:c.co.slice(),eo:c.eo.slice()},ri(rng,4),ri(rng,4))}},
+  ll:{name:'Last layer (LL)',auto:'LL practice',desc:'Starts with F2L solved, so you practice the last layer (OLL + PLL).',st:rng=>cbRandom(rng,LLC,LLE)},
+  zbll:{name:'ZBLL (last layer with edges oriented)',auto:'ZBLL practice',desc:'Starts with F2L solved and the last-layer edges oriented.',st:rng=>cbRandom(rng,LLC,LLE,true,false)},
+  lsll:{name:'Last slot + last layer (LSLL)',auto:'LSLL practice',desc:'Only the last F2L pair (front right) and the last layer are scrambled.',st:rng=>cbRandom(rng,[0,1,2,3,4],[0,1,2,3,8])},
+  f2l:{name:'F2L (only the cross solved)',auto:'F2L practice',desc:'Only the cross (4 edges) is solved, so you practice F2L and the rest.',st:rng=>cbRandom(rng,[0,1,2,3,4,5,6,7],[0,1,2,3,8,9,10,11])},
+  eo:{name:'All edges oriented (ZZ)',auto:'EO practice',desc:'Starts with every edge oriented (after EO in the ZZ method).',st:rng=>cbRandom(rng,[0,1,2,3,4,5,6,7],[0,1,2,3,4,5,6,7,8,9,10,11],true,false)},
+  ru:{name:'R and U only (2-gen)',auto:'RU practice',desc:'Scrambles made of R and U moves only, for practicing 2-gen turning.',mv:rng=>movesScr(rng,['R','U'],25)},
+  mu:{name:'M and U only (Roux last six edges)',auto:'L6E practice',desc:'Scrambles made of M and U moves only, for practicing the last six edges (L6E) of Roux.',mv:rng=>movesScr(rng,['M','U'],20)},
+};
+function subState(sub,sel,rng){const S=SUBS[sub];let s;for(let k=0;k<20;k++){s=S.st(rng,sel);if(!cbSolved(s))break}return cbMul(cbMul(CB_Z2,s),CB_Z2)}
+// a case picture: the last layer seen from above (yellow on top), PLL in full colours, OLL with yellow only
+const CF=[[8,9,20],[6,18,38],[0,36,47],[2,45,11]],EF=[[5,10],[7,19],[3,37],[1,46]],CC=['URF','UFL','ULB','UBR'],EC=['UR','UF','UL','UB'];
+function caseSvg(s,oll){const f=new Array(54).fill('');f[4]='U';
+  for(let i=0;i<4;i++){for(let n=0;n<3;n++)f[CF[i][(n+s.co[i])%3]]=CC[s.cp[i]][n];for(let n=0;n<2;n++)f[EF[i][(n+s.eo[i])%2]]=EC[s.ep[i]][n]}
+  const col=c=>oll?(c==='U'?'#ffd500':'#8a94a0'):({U:'#ffd500',F:'#25a244',R:'#ff8c1a',L:'#e0302f',B:'#2563d6'}[c]||'#8a94a0');
+  const q=10,g=2,side=4,W=side+g+3*q+g+side,rect=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="${col(c)}" stroke="var(--sticker-line)" stroke-width=".6"/>`,o=side+g;
+  let b='';for(let r=0;r<3;r++)for(let c=0;c<3;c++)b+=rect(o+c*q,o+r*q,q,q,f[r*3+c]);
+  [47,46,45].forEach((k,i)=>b+=rect(o+i*q,0,q,side,f[k]));[18,19,20].forEach((k,i)=>b+=rect(o+i*q,o+3*q+g,q,side,f[k]));
+  [36,37,38].forEach((k,i)=>b+=rect(0,o+i*q,side,q,f[k]));[11,10,9].forEach((k,i)=>b+=rect(o+3*q+g,o+i*q,side,q,f[k]));
+  return`<svg viewBox="0 0 ${W} ${W}" width="72" height="72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${b}</svg>`}
 
 /* ================= events (add new built-in events here: one line each) =================
    wca: 'state' = WCA random-state, 'move' = WCA's official random-move format, 'no' = not WCA-official */
@@ -943,19 +1033,22 @@ const BUILTIN=[
 ];
 const rand32=()=>Math.floor(Math.random()*4294967296);
 async function makeScr(ev,seed){const rng=mulberry32(seed>>>0);
+  if(ev.sub){const S=SUBS[ev.sub];if(S.mv)return{s:S.mv(rng),lab:''};const s=await c3scr(seed>>>0,subState(ev.sub,ev.cases,rng));return s?{s,lab:''}:{s:'',lab:'subfail'}}
   if(ev.c3){const s=await c3scr(seed>>>0);if(s)return{s:ev.c3(s,rng),lab:ev.custom?'':'state'};return{s:nxnScramble(3,22,rng),lab:'fallback'}}
   // square-1's solver can take a moment: let the screen update first
   if(ev.puz==='sq1')await new Promise(r=>setTimeout(r,30));
   return{s:ev.scr(rng),lab:ev.custom?'':ev.wca}}
-const LABELS={state:'WCA style (random state)',move:'WCA style (random moves of the official length)',no:'Unofficial (random moves; the official method for this event is not supported yet)',fallback:'Temporary scramble (official 3×3 scrambles could not be prepared)'};
+const LABELS={state:'WCA style (random state)',move:'WCA style (random moves of the official length)',no:'Unofficial (random moves; the official method for this event is not supported yet)',fallback:'Temporary scramble (official 3×3 scrambles could not be prepared)',subfail:'Could not make a subset scramble (the 3×3 scramble maker could not be loaded; check your connection)'};
 const scrText=(s,pend)=>s||(pend?'Generating scramble…':'(no scramble for this event)');
 const BMAP=Object.fromEntries(BUILTIN.map(e=>[e.id,e]));
 function cleanDef(d){if(!d||typeof d!=='object')return null;if(typeof d.id==='string'&&BMAP[d.id]&&!d.base)return{id:d.id};
-  const base=String(d.base||'');if(base!=='nxn'&&base!=='none'&&!BMAP[base])return null;
-  return{id:String(d.id||'').slice(0,24),name:String(d.name||'Custom').replace(/[\u0000-\u001f]/g,'').slice(0,30),base,n:Math.max(2,Math.min(11,+d.n||3)),len:Math.max(1,Math.min(200,+d.len||20))}}
+  const base=String(d.base||'');if(base!=='nxn'&&base!=='none'&&!BMAP[base]&&!SUBS[base])return null;
+  const o={id:String(d.id||'').slice(0,24),name:String(d.name||'Custom').replace(/[\u0000-\u001f]/g,'').slice(0,30),base,n:Math.max(2,Math.min(11,+d.n||3)),len:Math.max(1,Math.min(200,+d.len||20))};
+  const L=SUBS[base]&&SUBS[base].cases;if(L&&Array.isArray(d.cases)){const c=L.map(x=>x.n).filter(n=>d.cases.includes(n));if(c.length&&c.length<L.length)o.cases=c}return o}
 function resolveEvent(d){d=cleanDef(d);if(!d)return BMAP['333'];if(!d.base)return BMAP[d.id];
   if(d.base==='nxn')return{id:d.id,name:d.name,custom:d,puz:'nxn:'+d.n,scr:r=>nxnScramble(d.n,d.len,r)};
   if(d.base==='none')return{id:d.id,name:d.name,custom:d,puz:null,scr:()=>''};
+  if(SUBS[d.base])return{id:d.id,name:d.name,custom:d,puz:'nxn:3',sub:d.base,cases:d.cases||null};
   const b=BMAP[d.base];return{id:d.id,name:d.name,custom:d,puz:b.puz,scr:b.scr,c3:b.c3}}
 const eventById=id=>BMAP[id]||resolveEvent(DB.custom.find(c=>c.id===id))||BMAP['333'];
 const defOf=id=>BMAP[id]?{id}:cleanDef(DB.custom.find(c=>c.id===id));
@@ -1182,8 +1275,9 @@ let TAB='timer';
 function setTab(t){TAB=t;$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));$$('.tab[id^=tab-]').forEach(s=>s.hidden=s.id!=='tab-'+t);
   if(t==='stats')renderStats();if(t==='local')renderLocal();if(t==='online')renderOnline();if(t==='wca')renderWCA();if(t==='move')renderMove();if(t==='data')renderData();if(t==='shop')renderShop()}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.tab)});
-function eventOptions(sel){const cu=DB.custom.map(c=>`<option value="${esc(c.id)}"${c.id===sel?' selected':''}>${esc(c.name)}</option>`).join('');
-  return BUILTIN.map(e=>`<option value="${e.id}"${e.id===sel?' selected':''}>${esc(e.name)}</option>`).join('')+(cu?`<optgroup label="Your events">${cu}</optgroup>`:'')}
+const isOfficial=e=>!!e.wca;
+function eventOptions(sel){const o=(v,n)=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(n)}</option>`,cu=DB.custom.map(c=>o(c.id,c.name)).join('');
+  return`<optgroup label="Official events">${BUILTIN.filter(isOfficial).map(e=>o(e.id,e.name)).join('')}</optgroup><optgroup label="Unofficial events">${BUILTIN.filter(e=>!isOfficial(e)).map(e=>o(e.id,e.name)).join('')}</optgroup>`+(cu?`<optgroup label="Your events">${cu}</optgroup>`:'')}
 function fillEventSelects(){if(!BMAP[DB.ev]&&!DB.custom.some(c=>c.id===DB.ev))DB.ev='333';$('#evSel').innerHTML=eventOptions(DB.ev);
   $('#onEv').innerHTML=eventOptions(DB.ev);$('#lbEv').innerHTML=eventOptions(LB.ev)}
 $('#evSel').addEventListener('change',e=>{DB.ev=e.target.value;save();nextMain();mainT.reset();if(evOpt('input')!=='stackmat')smStop();renderMain();if(TAB==='stats')renderStats();if(TAB==='shop')renderShop()});
@@ -1795,14 +1889,40 @@ $('#wcaCountry').addEventListener('change',async()=>{DB.wca.countryTouched=true;
   msg.textContent='Fetching rankings…';try{await rankFetch(c);msg.textContent='Ranks now use the rankings of "'+c+'".'}catch(e){msg.textContent='Could not fetch this country\'s rankings.'}renderWCA()});
 
 /* ================= data tab ================= */
-function renderData(){$('#ceBase').innerHTML=`<option value="nxn">N×N cube (choose a size)</option>`+BUILTIN.map(e=>`<option value="${e.id}">Same scrambles as ${esc(e.name)}</option>`).join('')+`<option value="none">No scramble (timer only)</option>`;
-  $('#ceBase').value=CE.base;$('#ceNxn').hidden=CE.base!=='nxn';
-  $('#ceList').innerHTML=DB.custom.length?`<h3>Your events</h3>`+DB.custom.map(c=>`<div class="row" style="justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)"><span><b>${esc(c.name)}</b> <span class="muted small">${c.base==='nxn'?c.n+'×'+c.n+' · '+c.len+' moves':c.base==='none'?'No scramble':esc(BMAP[c.base].name)+' scrambles'}</span></span><button class="ghost" data-cdel="${esc(c.id)}">${CE.del===c.id?'Press again to delete':'Delete'}</button></div>`).join(''):'<p class="muted small">No events added yet. Added events appear in the Event menu and work in 2-player and online battles too.</p>'}
-const CE={base:'nxn',del:null};
-$('#ceBase').addEventListener('change',e=>{CE.base=e.target.value;renderData()});
+const caseCount=(base,sel)=>{const L=SUBS[base].cases;return(sel&&sel.length?sel.length:L.length)+'/'+L.length};
+function baseLabel(c){const S=SUBS[c.base];return c.base==='nxn'?c.n+'×'+c.n+' · '+c.len+' moves':c.base==='none'?'No scramble':S?'Subset '+S.name+(S.cases?' · '+caseCount(c.base,c.cases)+' cases':''):esc(BMAP[c.base].name)+' scrambles'}
+function renderData(){const b=e=>`<option value="${e.id}">Same scrambles as ${esc(e.name)}</option>`;
+  $('#ceBase').innerHTML=`<optgroup label="Official events">${BUILTIN.filter(isOfficial).map(b).join('')}</optgroup>`+
+    `<optgroup label="Unofficial events"><option value="nxn">N×N cube (choose a size)</option>${BUILTIN.filter(e=>!isOfficial(e)).map(b).join('')}<option value="none">No scramble (timer only)</option></optgroup>`+
+    `<optgroup label="Subsets (3×3)">${Object.entries(SUBS).map(([k,S])=>`<option value="${k}">${esc(S.name)}</option>`).join('')}</optgroup>`;
+  const S=SUBS[CE.base];$('#ceBase').value=CE.base;$('#ceNxn').hidden=CE.base!=='nxn';$('#ceGear').disabled=!(S&&S.cases);
+  $('#ceDesc').textContent=S?S.desc+(S.cases?` Cases: ${caseCount(CE.base,CE.cases[CE.base])} (narrow them down with ⚙ on the right)`:''):CE.base==='nxn'?'Random-move scrambles for a cube of any size, with the number of moves you choose.':CE.base==='none'?'No scramble, just the timer.':`Same scrambles as “${BMAP[CE.base].name}”. Handy when you want separate records, e.g. for feet or blindfolded practice.`;
+  $('#ceList').innerHTML=DB.custom.length?`<h3>Your events</h3>`+DB.custom.map(c=>`<div class="cerow"><span><b>${esc(c.name)}</b><span class="ct">${baseLabel(c)}</span></span><span class="cb">${SUBS[c.base]&&SUBS[c.base].cases?`<button class="ghost gear" data-cgear="${esc(c.id)}" aria-label="Choose the cases to practice" title="Choose the cases to practice">⚙</button>`:''}<button class="ghost" data-cdel="${esc(c.id)}">${CE.del===c.id?'Press again to delete':'Delete'}</button></span></div>`).join(''):'<p class="muted small">No events added yet. Added events appear in the Event menu and work in 2-player and online battles too.</p>'}
+const CE={base:'nxn',del:null,cases:{},auto:''};
+$('#ceBase').addEventListener('change',e=>{CE.base=e.target.value;const S=SUBS[CE.base],n=$('#ceName');if(!n.value.trim()||n.value===CE.auto){CE.auto=S?S.auto:'';n.value=CE.auto}renderData()});
+/* picking the cases to practise (PLL / OLL) */
+const CASE={base:null,target:null,sel:new Set()};
+function openCases(base,target){const S=SUBS[base];if(!S||!S.cases)return;const cur=target?(DB.custom.find(c=>c.id===target)||{}).cases:CE.cases[base];
+  CASE.base=base;CASE.target=target;CASE.sel=new Set(cur&&cur.length?cur:S.cases.map(c=>c.n));$('#caseTitle').textContent='Choose '+S.name+' cases';
+  const byN=Object.fromEntries(S.cases.map(c=>[c.n,c])),oll=base==='oll';
+  $('#caseList').innerHTML=S.groups.map(([g,ns],i)=>`<div class="cgh"><button class="ghost" data-cg="${i}">${esc(g)} <span class="muted" data-cgn="${i}"></span></button></div><div class="cgrid">${ns.split(' ').map(n=>`<label class="ccase" data-cc="${n}"><span class="cn"><input type="checkbox" data-case="${n}">${oll?'OLL ':''}${esc(n)}</span>${caseSvg(byN[n].s,oll)}</label>`).join('')}</div>`).join('');
+  caseShow();$('#caseDlg').showModal()}
+function caseShow(){const S=SUBS[CASE.base];$$('#caseList [data-case]').forEach(x=>{const on=CASE.sel.has(x.dataset.case);x.checked=on;x.closest('.ccase').classList.toggle('on',on)});
+  S.groups.forEach(([g,ns],i)=>{const a=ns.split(' ');$(`[data-cgn="${i}"]`).textContent=a.filter(n=>CASE.sel.has(n)).length+'/'+a.length});
+  $('#caseSum').textContent=CASE.sel.size+' / '+S.cases.length+' cases selected'}
+$('#caseList').addEventListener('change',e=>{const x=e.target.closest('[data-case]');if(!x)return;if(x.checked)CASE.sel.add(x.dataset.case);else CASE.sel.delete(x.dataset.case);caseShow()});
+$('#caseList').addEventListener('click',e=>{const b=e.target.closest('[data-cg]');if(!b)return;const a=SUBS[CASE.base].groups[+b.dataset.cg][1].split(' '),all=a.every(n=>CASE.sel.has(n));a.forEach(n=>all?CASE.sel.delete(n):CASE.sel.add(n));caseShow()});
+$('#caseAll').addEventListener('click',()=>{SUBS[CASE.base].cases.forEach(c=>CASE.sel.add(c.n));caseShow()});
+$('#caseNone').addEventListener('click',()=>{CASE.sel.clear();caseShow()});
+$('#caseClose').addEventListener('click',()=>$('#caseDlg').close());
+$('#caseOk').addEventListener('click',()=>{if(!CASE.sel.size){toast('Choose at least one case');return}const L=SUBS[CASE.base].cases,sel=L.map(c=>c.n).filter(n=>CASE.sel.has(n)),v=sel.length<L.length?sel:undefined;
+  if(CASE.target){const c=DB.custom.find(x=>x.id===CASE.target);if(c){if(v)c.cases=v;else delete c.cases;save();if(DB.ev===c.id)nextMain();toast('“'+c.name+'” now practices '+sel.length+' cases')}}
+  else CE.cases[CASE.base]=v;$('#caseDlg').close();renderData()});
+$('#ceGear').addEventListener('click',()=>openCases(CE.base,null));
 $('#ceAdd').addEventListener('click',()=>{const name=$('#ceName').value.trim();if(!name){toast('Please enter a name');$('#ceName').focus();return}
-  const d=cleanDef({id:'c'+uid(),name,base:CE.base,n:+$('#ceN').value,len:+$('#ceLen').value});DB.custom.push(d);DB.ev=d.id;save();$('#ceName').value='';fillEventSelects();nextMain();renderData();renderMain();toast('Added “'+name+'”')});
-$('#ceList').addEventListener('click',e=>{const b=e.target.closest('[data-cdel]');if(!b)return;const id=b.dataset.cdel;if(CE.del!==id){CE.del=id;renderData();return}
+  const d=cleanDef({id:'c'+uid(),name,base:CE.base,n:+$('#ceN').value,len:+$('#ceLen').value,cases:CE.cases[CE.base]});CE.auto='';DB.custom.push(d);DB.ev=d.id;save();$('#ceName').value='';fillEventSelects();nextMain();renderData();renderMain();toast('Added “'+name+'”')});
+$('#ceList').addEventListener('click',e=>{const g=e.target.closest('[data-cgear]');if(g){const c=DB.custom.find(x=>x.id===g.dataset.cgear);if(c)openCases(c.base,c.id);return}
+  const b=e.target.closest('[data-cdel]');if(!b)return;const id=b.dataset.cdel;if(CE.del!==id){CE.del=id;renderData();return}
   DB.custom=DB.custom.filter(c=>c.id!==id);CE.del=null;if(DB.ev===id)DB.ev='333';save();fillEventSelects();nextMain();renderData();renderMain();toast('Event deleted (its records are kept)')});
 // resolves true once the file is saved (or shown for copying), false if the viewer declined
 async function offerFile(name,text){
@@ -1911,7 +2031,7 @@ $('#wipe').addEventListener('click',()=>{if(!wipeArm){wipeArm=true;$('#wipe').te
   const st=DB.settings,wca=DB.wca;DB=freshDB();DB.settings=st;DB.wca=wca;DB.meta.snapDay=dayKey(Date.now());save();fillEventSelects();nextMain();renderMain();renderData();renderMove();wipeArm=false;$('#wipe').textContent='Delete all data';toast('All data deleted (use “Restore from automatic backup” to undo)')});
 
 /* ================= keyboard ================= */
-const isField=t=>t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||$('#avgDlg').open||$('#pickDlg').open);
+const isField=t=>t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||$('#avgDlg').open||$('#pickDlg').open||$('#caseDlg').open);
 const P1K=['ShiftLeft','KeyA'],P2K=['ShiftRight','KeyL'];
 document.addEventListener('keydown',e=>{if(isField(e.target))return;
   if(TAB==='timer'||TAB==='online'){const t=TAB==='timer'?mainT:onT;if(e.code==='Space')e.preventDefault();if(e.repeat)return;
